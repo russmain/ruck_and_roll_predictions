@@ -1,0 +1,163 @@
+# Ruck and Roll Predictions — project context
+
+A rugby score-prediction game for a group of friends. Players tip scorelines for
+fixtures, points are scored automatically, and a live leaderboard ranks everyone.
+It is live now for the 2026 internationals and we are converting it to the United
+Rugby Championship (URC).
+
+## Current state
+
+- `index.html` is the whole app: a single static page using the Firebase Web SDK
+  (v10, loaded from the gstatic CDN), Firestore for shared data, and anonymous
+  Firebase Auth. No build step.
+- Hosted on Netlify, deployed from this GitHub repo (pushes auto-deploy).
+- Firebase project is live with Firestore and Anonymous sign-in enabled, and the
+  security rules below are published.
+- Players sign in with no account: they pick a name and set a short PIN.
+
+## Tech stack / architecture
+
+- Frontend: one `index.html`, vanilla JS, no framework, no bundler.
+- Data: Firestore. Reads are public; writes are gated by the rules below.
+- Auth: Firebase Anonymous Auth gives every visitor a uid. Identity is name + PIN
+  (see below), not a real account.
+- Hosting: Netlify, continuous deploy from this repo.
+- The Firebase web config lives in `index.html` (safe to be public; the rules are
+  what protect the data).
+
+## Firestore data model
+
+- `fixtures/{id}`: `{ order:number, day:string, ko:string (ISO UTC), home:string,
+  away:string, venue:string, round:string }`  (add `round` for the URC)
+- `results/{id}`: `{ home:number, away:number }`  (id matches the fixture id)
+- `predictions/{fixtureId}__{player}`: `{ player:string, fixtureId:string,
+  home:number, away:number, ts:number }`  (no secrets stored here; it is public)
+- `players/{name}`: `{ carryIn:number, seasonCorrect:number, seasonPreds:number,
+  seasonWins:number }`  (name is the doc id)
+- `secrets/{name}`: `{ pinHash:string, uid:string }`  — NEVER client-readable
+- `secrets/_admin`: `{ pinHash:string, uid:string }`  — the organiser
+- `meta/config`: `{ round:string }`
+
+## Identity model (name + PIN, no accounts)
+
+- A player claims their name by writing `secrets/{name}` with
+  `pinHash = SHA-256("ibc:" + name + ":" + pin)` and their current uid.
+- Prediction writes are allowed only when `request.auth.uid` equals the uid stored
+  in that name's `secrets` doc. The pin hash is never stored in a readable doc.
+- Switching devices: re-writing `secrets/{name}` is allowed only if the submitted
+  pinHash equals the stored one (proves the PIN), which re-points the uid. So
+  whoever last entered the PIN holds the write token. This keeps it cross-device
+  without accounts and without leaking anything.
+- The organiser unlocks the Admin tab the same way via `secrets/_admin`.
+
+## Published Firestore security rules
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function adminUid() {
+      return exists(/databases/$(database)/documents/secrets/_admin)
+        && request.auth.uid == get(/databases/$(database)/documents/secrets/_admin).data.uid;
+    }
+    match /secrets/{name} {
+      allow read: if false;
+      allow create: if signedIn()
+        && !exists(/databases/$(database)/documents/secrets/$(name))
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.pinHash is string;
+      allow update: if signedIn()
+        && request.resource.data.pinHash == resource.data.pinHash
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && adminUid();
+    }
+    match /fixtures/{id} { allow read: if true; allow write: if signedIn() && adminUid(); }
+    match /players/{id}  { allow read: if true; allow write: if signedIn() && adminUid(); }
+    match /results/{id}  { allow read: if true; allow write: if signedIn() && adminUid(); }
+    match /meta/{id}     { allow read: if true; allow write: if signedIn() && adminUid(); }
+    match /predictions/{id} {
+      allow read: if true;
+      allow create, update: if signedIn()
+        && request.resource.data.player is string
+        && exists(/databases/$(database)/documents/secrets/$(request.resource.data.player))
+        && request.auth.uid == get(/databases/$(database)/documents/secrets/$(request.resource.data.player)).data.uid;
+      allow delete: if false;
+    }
+  }
+}
+```
+
+The scheduled helper (below) writes fixtures/results using the Firebase Admin SDK,
+which bypasses these rules, so the rules do not need loosening for it.
+
+## Scoring engine (DO NOT change the maths — it was validated against the original
+workbook to 98% agreement and the two edge rules were confirmed by the owner)
+
+Per match, for each player who made a prediction, given the actual result:
+- Wrong winner: 0 points, UNLESS they are the only one who got the winner wrong
+  while every other predictor got it right → Anti Lone Ranger, −1.
+- Correct winner: base 2, then:
+  - Exact scoreline: 5 (plus Lone Ranger +2 if they were the only correct one).
+  - Otherwise 2, plus bonuses:
+    - aggregate error e = |predHome − actHome| + |predAway − actAway|;
+      e ≤ 5 → +2, else e ≤ 10 → +1
+    - closest: if e equals the minimum aggregate error among all correct-winner
+      predictions → +2 (SHARED, every player tied on the minimum gets it)
+    - Lone Ranger: if they are the only correct predictor (and ≥2 predicted) → +2
+Round / season bonuses:
+- Grand Slam Weekend: all games in a round correct (round of ≥3 games) → +2
+- Rock Solid (season end): +2 to the highest correct-call percentage
+  (correct winners / predictions made); a tie is broken by prediction wins
+  (a "prediction win" = a correct match that earned a closeness bonus, i.e. match
+  points > 2). `players.seasonCorrect/seasonPreds/seasonWins` feed this; they start
+  at 0 for the URC.
+
+The current working engine is in `index.html` (functions `scoreFixture` and
+`leaderboard`). Reuse it as-is.
+
+## The task: convert to the URC + fully automatic fixtures and results
+
+1. Round-by-round UI. The URC is a long league (16 teams, ~18 rounds), so the
+   Predictions tab must show one round at a time with round navigation, not one
+   long list. Group fixtures by their `round` field.
+2. Load the full season of URC fixtures, and keep them in sync (fixtures get
+   postponed/rescheduled, so a re-sync must update dates and venues).
+3. Fully automatic: a scheduled Netlify function (`netlify/functions/`, using the
+   schedule helper) runs every few hours, pulls URC fixtures and results from a
+   rugby data feed, and upserts them into Firestore via the Firebase Admin SDK.
+   Store each fixture's external match id so upserts match the right row.
+4. Keep the manual results entry in the Admin tab as a fallback/override.
+5. Players: keep the same eleven names and the Admin "Add player" box, but reset
+   everyone to zero (carryIn and the season stats all 0) for the new competition.
+6. Scoring rules stay exactly as above.
+
+## Rugby data feed options (checked; pick one and verify URC coverage + team names)
+
+- ESPN public rugby API — keyless, server-side fine, unofficial (could change).
+  Scoreboard-style endpoints under site.api.espn.com for rugby; find the URC league id.
+- TheSportsDB — free API, has the URC (league id 4446) with season fixtures/results.
+- api-sports.io (API-RUGBY) — free tier 100 requests/day, needs a free key, URC covered.
+- oanor rugby-api — free tier 3,000 calls/month, needs a key, URC league id 270557.
+
+Recommendation: start with a free source, confirm it returns the full URC season
+with scores, and write a small team-name map from the feed's names to ours. Keep the
+external match id on each fixture so re-syncs update rather than duplicate.
+
+## Secrets / deploy notes
+
+- The scheduled function needs a Firebase service account key. Create one in the
+  Firebase console (Project settings → Service accounts → Generate new private key)
+  and store it as a Netlify environment variable (e.g. base64-encoded JSON), never
+  in the repo.
+- Netlify scheduled functions consume a little Netlify credit; a light schedule
+  (every few hours) should stay inside the free monthly allowance. Keep an eye on it.
+- Everything deploys on push to this repo.
+
+## Gotchas
+
+- Free data feeds occasionally mislabel or miss a game, and team names must be
+  matched to ours — hence the manual override and the name map.
+- Kickoff times are stored in UTC and shown in each viewer's local time with London
+  time in brackets.
+- Test the function locally with `netlify dev` before pushing.
