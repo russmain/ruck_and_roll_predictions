@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>International Betting Compo 2026</title>
+<style>
+  :root{
+    --bg:#0f1419; --panel:#172029; --panel2:#1e2a35; --line:#2b3947;
+    --ink:#e8eef3; --mut:#93a4b3; --faint:#647585;
+    --accent:#3ddc84; --warn:#f0a84b; --bad:#e8674f; --chip:#223240; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.45;-webkit-font-smoothing:antialiased}
+  a{color:var(--accent)}
+  .wrap{max-width:860px;margin:0 auto;padding:16px 16px 60px}
+  header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    padding:18px 0 14px;border-bottom:1px solid var(--line);margin-bottom:16px}
+  .brand h1{font-size:19px;margin:0;letter-spacing:.2px}
+  .brand .sub{color:var(--mut);font-size:12.5px}
+  .who{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}
+  .who select,.who input{background:var(--chip);color:var(--ink);border:1px solid var(--line);
+    border-radius:9px;padding:7px 10px;font-size:13px}
+  .who input{width:84px}
+  .tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+  .tabs button{background:var(--panel);color:var(--mut);border:1px solid var(--line);
+    border-radius:999px;padding:8px 15px;font-size:13px;cursor:pointer;font-weight:600}
+  .tabs button.on{background:var(--accent);color:#06281a;border-color:var(--accent)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 15px;margin-bottom:12px}
+  .dayhdr{color:var(--faint);font-size:11.5px;text-transform:uppercase;letter-spacing:1.3px;font-weight:700;margin:16px 4px 8px}
+  .fix{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .fix .teams{flex:1;min-width:190px}
+  .fix .teams .mt{font-weight:650;font-size:15px}
+  .fix .teams .meta{color:var(--mut);font-size:12px;margin-top:2px}
+  .scoreline{display:flex;align-items:center;gap:7px}
+  .scoreline input{width:52px;text-align:center;background:var(--panel2);color:var(--ink);
+    border:1px solid var(--line);border-radius:9px;padding:9px 6px;font-size:16px;font-weight:650}
+  .scoreline input:disabled{opacity:.55}
+  .scoreline .vs{color:var(--faint);font-size:12px}
+  .pill{font-size:10.5px;font-weight:700;letter-spacing:.4px;padding:3px 8px;border-radius:999px;text-transform:uppercase}
+  .pill.open{background:rgba(61,220,132,.14);color:var(--accent)}
+  .pill.lock{background:rgba(240,168,75,.15);color:var(--warn)}
+  .pill.done{background:rgba(147,164,179,.15);color:var(--mut)}
+  .savebar{display:flex;align-items:center;gap:10px;margin-top:4px}
+  button.primary{background:var(--accent);color:#06281a;border:none;border-radius:10px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer}
+  button.primary:disabled{opacity:.4;cursor:default}
+  button.ghost{background:transparent;color:var(--mut);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:13px;cursor:pointer}
+  .msg{font-size:12.5px;color:var(--mut)}
+  .msg.ok{color:var(--accent)} .msg.bad{color:var(--bad)}
+  table.lb{width:100%;border-collapse:collapse;font-size:14px}
+  table.lb th,table.lb td{padding:9px 8px;text-align:left;border-bottom:1px solid var(--line)}
+  table.lb th{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.8px;font-weight:700}
+  table.lb td.num,table.lb th.num{text-align:right;font-variant-numeric:tabular-nums}
+  table.lb tr.me td{background:rgba(61,220,132,.07)}
+  .rank{color:var(--faint);width:26px}
+  .delta-up{color:var(--accent);font-size:12px} .delta-dn{color:var(--bad);font-size:12px}
+  .pts-fin{color:var(--accent);font-weight:700}
+  .champ{font-size:12px;color:var(--faint);margin-top:12px}
+  .note{color:var(--faint);font-size:12px;margin-top:14px;padding:12px;border:1px dashed var(--line);border-radius:10px}
+  .admin-fix{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--line)}
+  .admin-fix .teams{flex:1;min-width:170px;font-size:14px}
+  .banner{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 13px;font-size:13px;color:var(--mut);margin-bottom:14px}
+  .loading{color:var(--mut);font-size:14px;padding:40px 0;text-align:center}
+  .hide{display:none!important}
+  .matchpts{font-size:11px;color:var(--faint);margin-top:3px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>🏉 International Betting Compo 2026</h1>
+      <div class="sub">Nations Championship Finals &middot; London</div>
+    </div>
+    <div class="who">
+      <span>You are</span>
+      <select id="mesel"><option value="">Pick your name…</option></select>
+      <input id="pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN" autocomplete="off">
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button data-tab="predict" class="on">Predictions</button>
+    <button data-tab="leaderboard">Leaderboard</button>
+    <button data-tab="admin" id="admintab">Admin</button>
+  </div>
+
+  <div id="statusbanner" class="banner hide"></div>
+
+  <section id="tab-predict"><div id="predict-body"><div class="loading">Connecting…</div></div></section>
+  <section id="tab-leaderboard" class="hide"><div id="lb-body"></div></section>
+  <section id="tab-admin" class="hide"><div id="admin-body"></div></section>
+
+  <div class="note">
+    <strong>Scoring</strong> — Correct winner: 2. Closest scoreline in a match: +2 (shared on a tie). Within 5 of the
+    actual scoreline, both teams combined: +2; within 10: +1. Lone Ranger (only one right): +2. Anti Lone Ranger
+    (only one wrong): −1. Grand Slam Weekend (all six finals correct): +2. Rock Solid (season end): +2 to the
+    highest correct-call percentage, a tie going to prediction wins.
+  </div>
+</div>
+
+<script type="module">
+// ============================================================
+//  FIREBASE CONFIG — paste your project's web config here.
+//  Firebase console → Project settings → General → "Your apps" → Web app → Config.
+//  These values are safe to ship in a public page.
+// ============================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyB_XKRnlFBYpLN3w92NF97dochAUmP30-A",
+  authDomain: "ruck-and-roll-predictions.firebaseapp.com",
+  projectId: "ruck-and-roll-predictions",
+  storageBucket: "ruck-and-roll-predictions.firebasestorage.app",
+  messagingSenderId: "698176488330",
+  appId: "1:698176488330:web:8afdf273ad6971f873fe73"
+};
+// ============================================================
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getAuth, signInAnonymously, onAuthStateChanged }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getFirestore, collection, doc, setDoc, onSnapshot }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+// ---------- state ----------
+let uid=null, ready=false;
+let meId = localStorage.getItem('ibc_me') || '';
+let myPin = localStorage.getItem('ibc_pin') || '';
+let adminPin = localStorage.getItem('ibc_adminpin') || '';
+let isAdminBound=false;
+let fixtures=[], players=[], results={}, preds={}, localDraft={};
+let tab='predict';
+
+// seed data used by the Admin "Seed" button only
+const SEED_FIXTURES = [
+  {id:'f64',order:64,day:'Fri 27 Nov',ko:'2026-11-27T18:00:00Z',home:'Italy',away:'Fiji',venue:'London'},
+  {id:'f65',order:65,day:'Fri 27 Nov',ko:'2026-11-27T20:10:00Z',home:'Ireland',away:'Australia',venue:'London'},
+  {id:'f66',order:66,day:'Sat 28 Nov',ko:'2026-11-28T13:10:00Z',home:'Wales',away:'Japan',venue:'London'},
+  {id:'f67',order:67,day:'Sat 28 Nov',ko:'2026-11-28T15:40:00Z',home:'England',away:'New Zealand',venue:'London'},
+  {id:'f68',order:68,day:'Sun 29 Nov',ko:'2026-11-29T13:10:00Z',home:'Scotland',away:'Argentina',venue:'London'},
+  {id:'f69',order:69,day:'Sun 29 Nov',ko:'2026-11-29T15:40:00Z',home:'France',away:'South Africa',venue:'London'},
+];
+const SEED_PLAYERS = [
+  {name:'Andre',carryIn:141,seasonCorrect:48,seasonPreds:63,seasonWins:8},
+  {name:'Menso',carryIn:138,seasonCorrect:48,seasonPreds:63,seasonWins:7},
+  {name:'Matt',carryIn:131,seasonCorrect:46,seasonPreds:63,seasonWins:6},
+  {name:'Chris',carryIn:127,seasonCorrect:44,seasonPreds:63,seasonWins:8},
+  {name:'Marc',carryIn:127,seasonCorrect:44,seasonPreds:62,seasonWins:8},
+  {name:'Keith',carryIn:122,seasonCorrect:45,seasonPreds:63,seasonWins:5},
+  {name:'Russ',carryIn:121,seasonCorrect:45,seasonPreds:63,seasonWins:4},
+  {name:'Billy',carryIn:119,seasonCorrect:44,seasonPreds:63,seasonWins:6},
+  {name:'Will',carryIn:118,seasonCorrect:44,seasonPreds:63,seasonWins:3},
+  {name:'Gert',carryIn:117,seasonCorrect:45,seasonPreds:63,seasonWins:5},
+  {name:'James',carryIn:107,seasonCorrect:42,seasonPreds:63,seasonWins:2},
+];
+
+// ---------- helpers ----------
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
+function num(v){if(v===''||v==null)return null;const n=parseInt(v,10);return Number.isFinite(n)?n:null;}
+async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
+const pinHashFor=(name,pin)=>sha('ibc:'+name+':'+pin);
+
+function tzAbbr(d){try{const p=new Intl.DateTimeFormat(undefined,{timeZoneName:'short'}).formatToParts(d).find(x=>x.type==='timeZoneName');return p?p.value:'';}catch(e){return '';}}
+function localDay(iso){try{return new Date(iso).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});}catch(e){return iso;}}
+function koLine(iso,venue){
+  try{const d=new Date(iso);const t=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});const ab=tzAbbr(d);
+    let lon='';try{lon=d.toLocaleString('en-GB',{timeZone:'Europe/London',weekday:'short',hour:'numeric',minute:'2-digit'});}catch(e){}
+    return t+(ab?' '+ab:'')+(lon?'  (London '+lon+')':'')+'  ·  '+venue;}catch(e){return iso+' · '+venue;}
+}
+function isLocked(fx){
+  if(results[fx.id]&&results[fx.id].home!=null)return true;
+  const ko=new Date(fx.ko).getTime();return Number.isFinite(ko)&&Date.now()>=ko;
+}
+
+// ---------- scoring engine (validated against the workbook) ----------
+function scoreFixture(fx){
+  const res=results[fx.id]; const out={};
+  if(!res||res.home==null||res.away==null)return out;
+  const aw=Math.sign(res.home-res.away);
+  const ps=players.map(p=>{const pr=preds[fx.id+'__'+p.name];
+    if(!pr||pr.home==null)return {name:p.name,has:false};
+    return {name:p.name,has:true,home:pr.home,away:pr.away,correct:Math.sign(pr.home-pr.away)===aw};});
+  const made=ps.filter(p=>p.has), correct=made.filter(p=>p.correct), wrong=made.filter(p=>!p.correct);
+  const errs=correct.map(p=>Math.abs(p.home-res.home)+Math.abs(p.away-res.away));
+  const minErr=errs.length?Math.min(...errs):null;
+  made.forEach(p=>{
+    if(!p.correct){out[p.name]=(wrong.length===1&&made.length>=2)?-1:0;return;}
+    if(p.home===res.home&&p.away===res.away){out[p.name]=5+((correct.length===1&&made.length>=2)?2:0);return;}
+    let pts=2;const e=Math.abs(p.home-res.home)+Math.abs(p.away-res.away);
+    if(e<=5)pts+=2;else if(e<=10)pts+=1;
+    if(e===minErr)pts+=2;
+    if(correct.length===1&&made.length>=2)pts+=2;
+    out[p.name]=pts;});
+  return out;
+}
+function leaderboard(){
+  const finals={},gsC={},finC={},finP={},finW={};
+  players.forEach(p=>{finals[p.name]=0;gsC[p.name]=0;finC[p.name]=0;finP[p.name]=0;finW[p.name]=0;});
+  let gsPlayed=0;
+  fixtures.forEach(fx=>{
+    const res=results[fx.id],hasRes=res&&res.home!=null; if(hasRes)gsPlayed++;
+    const s=scoreFixture(fx),aw=hasRes?Math.sign(res.home-res.away):null;
+    players.forEach(p=>{
+      if(s[p.name]!=null)finals[p.name]+=s[p.name];
+      const pr=preds[fx.id+'__'+p.name];
+      if(pr&&pr.home!=null){finP[p.name]++;
+        if(hasRes){if(Math.sign(pr.home-pr.away)===aw){gsC[p.name]++;finC[p.name]++;}
+          if(s[p.name]!=null&&s[p.name]>2)finW[p.name]++;}}
+    });
+  });
+  const allIn=fixtures.length>0&&fixtures.every(fx=>results[fx.id]&&results[fx.id].home!=null);
+  if(gsPlayed===fixtures.length&&fixtures.length>=3)
+    players.forEach(p=>{if(gsC[p.name]===fixtures.length)finals[p.name]+=2;});
+  const stat=players.map(p=>{const corr=(p.seasonCorrect||0)+finC[p.name];const tot=(p.seasonPreds||0)+finP[p.name];
+    return {name:p.name,pct:tot?corr/tot:0,wins:(p.seasonWins||0)+finW[p.name]};});
+  const maxPct=stat.length?Math.max(...stat.map(x=>x.pct)):0;
+  let cands=stat.filter(x=>Math.abs(x.pct-maxPct)<1e-9);
+  if(cands.length>1){const mw=Math.max(...cands.map(c=>c.wins));cands=cands.filter(c=>c.wins===mw);}
+  const rock={awarded:allIn,names:cands.map(c=>c.name),pct:maxPct};
+  if(allIn)cands.forEach(c=>{finals[c.name]+=2;});
+  const rows=players.map(p=>({name:p.name,carry:p.carryIn||0,fin:finals[p.name],total:(p.carryIn||0)+finals[p.name]}));
+  const byCarry=[...rows].sort((a,b)=>b.carry-a.carry);const prior={};byCarry.forEach((r,i)=>prior[r.name]=i+1);
+  rows.sort((a,b)=>b.total-a.total||b.fin-a.fin||a.name.localeCompare(b.name));
+  rows.forEach((r,i)=>{r.rank=i+1;r.delta=prior[r.name]-r.rank;});
+  return {rows,rock};
+}
+
+// ---------- identity: bind name+PIN to this anonymous session ----------
+async function bind(name,pin){
+  const h=await pinHashFor(name,pin);
+  try{ await setDoc(doc(db,'secrets',name),{pinHash:h,uid:uid}); return true; }
+  catch(e){ return false; } // wrong PIN (update denied) or offline
+}
+
+// ---------- writes ----------
+async function savePick(fx,hi,ai,btn,msg){
+  const h=num(hi.value),a=num(ai.value);
+  if(h==null||a==null){msg.textContent='Enter both scores.';msg.className='msg bad';return;}
+  if(!meId){msg.textContent='Pick your name first.';msg.className='msg bad';return;}
+  if(!myPin){msg.textContent='Enter your PIN (top right).';msg.className='msg bad';return;}
+  btn.disabled=true;msg.textContent='Saving…';msg.className='msg';
+  const write=()=>setDoc(doc(db,'predictions',fx.id+'__'+meId),
+    {player:meId,fixtureId:fx.id,home:h,away:a,ts:Date.now()});
+  try{ await bind(meId,myPin); await write(); msg.textContent='Saved ✓';msg.className='msg ok'; }
+  catch(e){
+    const ok=await bind(meId,myPin);
+    if(!ok){msg.textContent='That PIN does not match this name.';msg.className='msg bad';btn.disabled=false;return;}
+    try{ await write(); msg.textContent='Saved ✓';msg.className='msg ok'; }
+    catch(e2){ msg.textContent='Could not save. Check your PIN.';msg.className='msg bad';btn.disabled=false; }
+  }
+}
+
+// ---------- rendering ----------
+function renderPredict(){
+  const body=document.getElementById('predict-body');body.innerHTML='';
+  if(!fixtures.length){body.appendChild(el('div','loading','Waiting for fixtures. If this is a new project, open Admin and seed the data.'));return;}
+  if(!meId){const c=el('div','card');c.appendChild(el('div','msg','Pick your name and enter your PIN (top right) to make predictions. First time with a name sets its PIN.'));body.appendChild(c);}
+  const tzc=el('div','champ');tzc.style.margin='0 4px 6px';
+  const ab=tzAbbr(new Date(fixtures[0].ko));
+  tzc.textContent='Kickoff times in your local time'+(ab?' ('+ab+')':'')+', London in brackets. Picks lock at kickoff.';
+  body.appendChild(tzc);
+  let lastDay=null;
+  fixtures.forEach(fx=>{
+    const dl=localDay(fx.ko);if(dl!==lastDay){body.appendChild(el('div','dayhdr',dl));lastDay=dl;}
+    const card=el('div','card'),row=el('div','fix'),teams=el('div','teams');
+    teams.appendChild(el('div','mt',fx.home+'  v  '+fx.away));
+    teams.appendChild(el('div','meta',koLine(fx.ko,fx.venue)));
+    row.appendChild(teams);
+    const locked=isLocked(fx),res=results[fx.id],done=res&&res.home!=null;
+    row.appendChild(el('span','pill '+(done?'done':locked?'lock':'open'),done?'Result in':locked?'Locked':'Open'));
+    const sl=el('div','scoreline'),k=fx.id+'__'+meId,cur=localDraft[k]||preds[k]||{};
+    const hi=el('input');hi.type='number';hi.min='0';hi.placeholder=fx.home.slice(0,3).toUpperCase();hi.value=cur.home!=null?cur.home:'';
+    const ai=el('input');ai.type='number';ai.min='0';ai.placeholder=fx.away.slice(0,3).toUpperCase();ai.value=cur.away!=null?cur.away:'';
+    [hi,ai].forEach(inp=>{inp.disabled=locked||!meId;inp.addEventListener('input',()=>{localDraft[k]={home:num(hi.value),away:num(ai.value)};const b=document.getElementById('save_'+fx.id);if(b)b.disabled=false;});});
+    sl.appendChild(hi);sl.appendChild(el('span','vs','–'));sl.appendChild(ai);
+    row.insertBefore(sl,row.lastChild);card.appendChild(row);
+    if(done){const r=el('div','matchpts');const sc=scoreFixture(fx);
+      r.textContent='Result: '+fx.home+' '+res.home+'–'+res.away+' '+fx.away+(meId&&sc[meId]!=null?('   ·   you scored '+sc[meId]+' pt'+(Math.abs(sc[meId])===1?'':'s')):'');
+      card.appendChild(r);}
+    else if(meId&&!locked){const bar=el('div','savebar');
+      const btn=el('button','primary','Save pick');btn.id='save_'+fx.id;btn.disabled=true;
+      const m=el('span','msg');m.id='msg_'+fx.id;
+      btn.addEventListener('click',()=>savePick(fx,hi,ai,btn,m));
+      bar.appendChild(btn);bar.appendChild(m);card.appendChild(bar);}
+    body.appendChild(card);
+  });
+}
+function renderLeaderboard(){
+  const body=document.getElementById('lb-body');body.innerHTML='';
+  if(!players.length){body.appendChild(el('div','loading','No players yet.'));return;}
+  const {rows,rock}=leaderboard();
+  const anyRes=fixtures.some(fx=>results[fx.id]&&results[fx.id].home!=null);
+  const t=el('table','lb'),thead=el('tr');
+  ['','Player','Carry-in','Finals','Total'].forEach((h,i)=>{const th=el('th',i>=2?'num':(i===0?'rank':''));th.textContent=h;thead.appendChild(th);});
+  t.appendChild(thead);
+  rows.forEach(r=>{const tr=el('tr');if(r.name===meId)tr.className='me';
+    const rk=el('td','rank');rk.textContent=r.rank;tr.appendChild(rk);
+    const nm=el('td');nm.textContent=r.name;
+    if(anyRes&&r.delta){nm.appendChild(el('span',r.delta>0?'delta-up':'delta-dn',' '+(r.delta>0?'▲':'▼')+Math.abs(r.delta)));}
+    tr.appendChild(nm);
+    const c=el('td','num');c.textContent=r.carry;tr.appendChild(c);
+    const f=el('td','num');f.textContent=(r.fin>0?'+':'')+r.fin;if(r.fin)f.className='num pts-fin';tr.appendChild(f);
+    const tot=el('td','num');tot.textContent=r.total;tot.style.fontWeight='700';tr.appendChild(tot);
+    t.appendChild(tr);});
+  body.appendChild(t);
+  const rb=el('div','champ');const pct=(rock.pct*100).toFixed(1)+'%';
+  rb.textContent=(rock.awarded?'🪨 Rock Solid ('+pct+' correct calls): ':'🪨 Rock Solid watch, leads on correct-call % ('+pct+'): ')+rock.names.join(', ');
+  body.appendChild(rb);
+}
+function renderAdmin(){
+  const body=document.getElementById('admin-body');body.innerHTML='';
+  const c=el('div','card');
+  c.appendChild(el('div','dayhdr','Organiser PIN'));
+  const row=el('div','who');
+  const inp=el('input');inp.type='password';inp.placeholder='Admin PIN';inp.value=adminPin;inp.style.width='120px';
+  const b=el('button','ghost','Unlock');const m=el('span','msg');
+  b.addEventListener('click',async()=>{
+    adminPin=inp.value;localStorage.setItem('ibc_adminpin',adminPin);
+    m.textContent='Checking…';m.className='msg';
+    const ok=await bind('_admin',adminPin);
+    isAdminBound=ok;m.textContent=ok?'Unlocked ✓':'PIN did not match.';m.className='msg '+(ok?'ok':'bad');
+    renderAdmin();
+  });
+  row.appendChild(inp);row.appendChild(b);row.appendChild(m);c.appendChild(row);
+  c.appendChild(el('div','champ','First unlock sets the organiser PIN. Keep it to yourself; it controls results and seeding.'));
+  body.appendChild(c);
+
+  // Add a player
+  const ap=el('div','card');ap.appendChild(el('div','dayhdr','Add a player'));
+  const aprow=el('div','who');
+  const nameIn=el('input');nameIn.type='text';nameIn.placeholder='Name';nameIn.style.width='140px';
+  const carryIn2=el('input');carryIn2.type='number';carryIn2.min='0';carryIn2.placeholder='Carry-in (0)';carryIn2.style.width='120px';
+  const addb=el('button','primary','Add');const apm=el('span','msg');apm.style.cssText='display:block;margin-top:6px';
+  addb.addEventListener('click',async()=>{
+    if(!isAdminBound){apm.textContent='Unlock with the organiser PIN first.';apm.className='msg bad';return;}
+    const nm=(nameIn.value||'').trim();
+    if(!nm){apm.textContent='Enter a name.';apm.className='msg bad';return;}
+    if(nm.indexOf('/')>=0){apm.textContent='No slashes in the name.';apm.className='msg bad';return;}
+    if(players.some(p=>p.name===nm)){apm.textContent='That name already exists.';apm.className='msg bad';return;}
+    const cn=num(carryIn2.value)||0;
+    addb.disabled=true;apm.textContent='Adding…';apm.className='msg';
+    try{
+      await setDoc(doc(db,'players',nm),{carryIn:cn,seasonCorrect:0,seasonPreds:0,seasonWins:0});
+      apm.textContent=nm+' added ✓';apm.className='msg ok';nameIn.value='';carryIn2.value='';
+    }catch(e){apm.textContent='Could not add. Check the organiser PIN.';apm.className='msg bad';}
+    addb.disabled=false;
+  });
+  aprow.appendChild(nameIn);aprow.appendChild(carryIn2);aprow.appendChild(addb);ap.appendChild(aprow);ap.appendChild(apm);
+  ap.appendChild(el('div','champ','New players start at zero. Set a carry-in only if someone joins with points already. They claim their name with their own PIN.'));
+  body.appendChild(ap);
+
+  if(!fixtures.length||!players.length){
+    const sc=el('div','card');sc.appendChild(el('div','dayhdr','Set up the pool'));
+    sc.appendChild(el('div','msg','Load the six finals fixtures, the eleven players and their carry-in totals.'));
+    const sb=el('button','primary','Seed fixtures & players');const sm=el('span','msg');sm.style.marginLeft='10px';
+    sb.addEventListener('click',async()=>{
+      if(!isAdminBound){sm.textContent='Unlock with the organiser PIN first.';sm.className='msg bad';return;}
+      sb.disabled=true;sm.textContent='Seeding…';
+      try{
+        await setDoc(doc(db,'meta','config'),{round:'Nations Championship Finals'});
+        for(const f of SEED_FIXTURES){const {id,...d}=f;await setDoc(doc(db,'fixtures',id),d);}
+        for(const p of SEED_PLAYERS){await setDoc(doc(db,'players',p.name),p);}
+        sm.textContent='Seeded ✓';sm.className='msg ok';
+      }catch(e){sm.textContent='Failed. Check the organiser PIN and rules.';sm.className='msg bad';sb.disabled=false;}
+    });
+    const bar=el('div','savebar');bar.appendChild(sb);bar.appendChild(sm);sc.appendChild(bar);
+    body.appendChild(sc);
+  }
+
+  if(fixtures.length){
+    const rc=el('div','card');rc.appendChild(el('div','dayhdr','Enter actual results'));
+    fixtures.forEach(fx=>{
+      const r=el('div','admin-fix');r.appendChild(el('div','teams',fx.home+' v '+fx.away));
+      const res=results[fx.id]||{},sl=el('div','scoreline');
+      const hi=el('input');hi.type='number';hi.min='0';hi.value=res.home!=null?res.home:'';
+      const ai=el('input');ai.type='number';ai.min='0';ai.value=res.away!=null?res.away:'';
+      sl.appendChild(hi);sl.appendChild(el('span','vs','–'));sl.appendChild(ai);r.appendChild(sl);
+      const btn=el('button','ghost','Save');
+      btn.addEventListener('click',async()=>{
+        if(!isAdminBound){btn.textContent='Unlock first';setTimeout(()=>btn.textContent='Save',1400);return;}
+        const h=num(hi.value),a=num(ai.value);if(h==null||a==null){btn.textContent='Both scores';setTimeout(()=>btn.textContent='Save',1400);return;}
+        btn.textContent='…';
+        try{await setDoc(doc(db,'results',fx.id),{home:h,away:a,ts:Date.now()});btn.textContent='Saved ✓';setTimeout(()=>btn.textContent='Save',1200);}
+        catch(e){btn.textContent='Error';setTimeout(()=>btn.textContent='Save',1400);}
+      });
+      r.appendChild(btn);rc.appendChild(r);
+    });
+    body.appendChild(rc);
+  }
+}
+function render(){
+  document.getElementById('tab-predict').classList.toggle('hide',tab!=='predict');
+  document.getElementById('tab-leaderboard').classList.toggle('hide',tab!=='leaderboard');
+  document.getElementById('tab-admin').classList.toggle('hide',tab!=='admin');
+  if(tab==='predict')renderPredict();else if(tab==='leaderboard')renderLeaderboard();else renderAdmin();
+}
+function fillNameSelect(){
+  const sel=document.getElementById('mesel');sel.innerHTML='';sel.appendChild(new Option('Pick your name…',''));
+  players.forEach(p=>sel.appendChild(new Option(p.name,p.name)));sel.value=meId||'';
+}
+
+// ---------- events ----------
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');tab=b.dataset.tab;render();}));
+document.getElementById('mesel').addEventListener('change',e=>{meId=e.target.value;localStorage.setItem('ibc_me',meId);render();});
+document.getElementById('pin').addEventListener('input',e=>{myPin=e.target.value;localStorage.setItem('ibc_pin',myPin);});
+document.getElementById('pin').value=myPin;
+
+// ---------- boot ----------
+function sub(){
+  onSnapshot(collection(db,'fixtures'),s=>{fixtures=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order||0)-(b.order||0));if(tab!=='leaderboard')render();else renderLeaderboard();});
+  onSnapshot(collection(db,'players'),s=>{players=s.docs.map(d=>({name:d.id,...d.data()}));fillNameSelect();render();});
+  onSnapshot(collection(db,'results'),s=>{results={};s.docs.forEach(d=>{const v=d.data();results[d.id]={home:v.home,away:v.away};});render();});
+  onSnapshot(collection(db,'predictions'),s=>{preds={};s.docs.forEach(d=>{const v=d.data();preds[(v.fixtureId||'')+'__'+(v.player||'')]={home:v.home,away:v.away};});if(tab==='predict')renderPredict();else if(tab==='leaderboard')renderLeaderboard();});
+}
+onAuthStateChanged(auth,u=>{
+  if(u){uid=u.uid;if(!ready){ready=true;fillNameSelect();sub();render();if(adminPin)bind('_admin',adminPin).then(ok=>{isAdminBound=ok;if(tab==='admin')renderAdmin();});}}
+});
+signInAnonymously(auth).catch(e=>{
+  const b=document.getElementById('statusbanner');b.classList.remove('hide');
+  b.textContent='Could not connect. Check that Anonymous sign-in is enabled in Firebase Authentication, and that the config above is filled in.';
+  document.getElementById('predict-body').innerHTML='';
+});
+</script>
+</body>
+</html>
