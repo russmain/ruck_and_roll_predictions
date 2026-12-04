@@ -76,7 +76,7 @@
   <header class="top">
     <div class="brand">
       <h1>🏉 International Betting Compo 2026</h1>
-      <div class="sub">Nations Championship Finals &middot; London</div>
+      <div class="sub">United Rugby Championship 2026/27</div>
     </div>
     <div class="who">
       <span>You are</span>
@@ -100,7 +100,7 @@
   <div class="note">
     <strong>Scoring</strong> — Correct winner: 2. Closest scoreline in a match: +2 (shared on a tie). Within 5 of the
     actual scoreline, both teams combined: +2; within 10: +1. Lone Ranger (only one right): +2. Anti Lone Ranger
-    (only one wrong): −1. Grand Slam Weekend (all six finals correct): +2. Rock Solid (season end): +2 to the
+    (only one wrong): −1. Grand Slam Weekend (every game in a round correct): +2. Rock Solid (season end): +2 to the
     highest correct-call percentage, a tie going to prediction wins.
   </div>
 </div>
@@ -335,22 +335,24 @@ function scoreFixture(fx){
 }
 function leaderboard(){
   const finals={},gsC={},finC={},finP={},finW={};
-  players.forEach(p=>{finals[p.name]=0;gsC[p.name]=0;finC[p.name]=0;finP[p.name]=0;finW[p.name]=0;});
-  let gsPlayed=0;
+  players.forEach(p=>{finals[p.name]=0;gsC[p.name]={};finC[p.name]=0;finP[p.name]=0;finW[p.name]=0;});
+  const rnd={}; // per round: {n:games, played:games with a result}
   fixtures.forEach(fx=>{
-    const res=results[fx.id],hasRes=res&&res.home!=null; if(hasRes)gsPlayed++;
+    const res=results[fx.id],hasRes=res&&res.home!=null;
+    const rk=String(fx.round||'');rnd[rk]=rnd[rk]||{n:0,played:0};rnd[rk].n++;if(hasRes)rnd[rk].played++;
     const s=scoreFixture(fx),aw=hasRes?Math.sign(res.home-res.away):null;
     players.forEach(p=>{
       if(s[p.name]!=null)finals[p.name]+=s[p.name];
       const pr=preds[fx.id+'__'+p.name];
       if(pr&&pr.home!=null){finP[p.name]++;
-        if(hasRes){if(Math.sign(pr.home-pr.away)===aw){gsC[p.name]++;finC[p.name]++;}
+        if(hasRes){if(Math.sign(pr.home-pr.away)===aw){gsC[p.name][rk]=(gsC[p.name][rk]||0)+1;finC[p.name]++;}
           if(s[p.name]!=null&&s[p.name]>2)finW[p.name]++;}}
     });
   });
   const allIn=fixtures.length>0&&fixtures.every(fx=>results[fx.id]&&results[fx.id].home!=null);
-  if(gsPlayed===fixtures.length&&fixtures.length>=3)
-    players.forEach(p=>{if(gsC[p.name]===fixtures.length)finals[p.name]+=2;});
+  // Grand Slam Weekend, per round: every game in a round of 3+ has a result and the player got them all right
+  Object.keys(rnd).forEach(rk=>{const r=rnd[rk];
+    if(r.n>=3&&r.played===r.n)players.forEach(p=>{if((gsC[p.name][rk]||0)===r.n)finals[p.name]+=2;});});
   const stat=players.map(p=>{const corr=(p.seasonCorrect||0)+finC[p.name];const tot=(p.seasonPreds||0)+finP[p.name];
     return {name:p.name,pct:tot?corr/tot:0,wins:(p.seasonWins||0)+finW[p.name]};});
   const maxPct=stat.length?Math.max(...stat.map(x=>x.pct)):0;
@@ -394,7 +396,7 @@ async function savePick(fx,hi,ai,btn,msg){
 function roundList(){ // distinct round labels, in numeric order
   return [...new Set(fixtures.map(f=>String(f.round||'')))].sort((a,b)=>(parseFloat(a)||0)-(parseFloat(b)||0)||a.localeCompare(b));
 }
-function roundFixtures(r){return fixtures.filter(f=>String(f.round||'')===r);}
+function roundFixtures(r){return fixtures.filter(f=>String(f.round||'')===r).sort((a,b)=>String(a.ko).localeCompare(String(b.ko))||(a.order||0)-(b.order||0));}
 function roundDone(r){return roundFixtures(r).every(f=>results[f.id]&&results[f.id].home!=null);}
 function pickRound(){ // the selected round, else the first round not fully played, else the last
   const rs=roundList();if(!rs.length)return null;
@@ -460,7 +462,7 @@ function renderLeaderboard(){
   const {rows,rock}=leaderboard();
   const anyRes=fixtures.some(fx=>results[fx.id]&&results[fx.id].home!=null);
   const t=el('table','lb'),thead=el('tr');
-  ['','Player','Carry-in','Finals','Total'].forEach((h,i)=>{const th=el('th',i>=2?'num':(i===0?'rank':''));th.textContent=h;thead.appendChild(th);});
+  ['','Player','Carry-in','Season','Total'].forEach((h,i)=>{const th=el('th',i>=2?'num':(i===0?'rank':''));th.textContent=h;thead.appendChild(th);});
   t.appendChild(thead);
   rows.forEach(r=>{const tr=el('tr');if(r.name===meId)tr.className='me';
     const rk=el('td','rank');rk.textContent=r.rank;tr.appendChild(rk);

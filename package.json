@@ -1,0 +1,10 @@
+{
+  "name": "ruck-and-roll-predictions",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Ruck and Roll URC predictions: static page plus a scheduled fixtures/results sync",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}
