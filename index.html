@@ -65,6 +65,10 @@
   .loading{color:var(--mut);font-size:14px;padding:40px 0;text-align:center}
   .hide{display:none!important}
   .matchpts{font-size:11px;color:var(--faint);margin-top:3px}
+  .rnav{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .rnav select{flex:1;min-width:0;background:var(--chip);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:14px;font-weight:650}
+  .rnav button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;cursor:pointer}
+  .rnav button:disabled{opacity:.35;cursor:default}
 </style>
 </head>
 <body>
@@ -120,7 +124,7 @@ const firebaseConfig = {
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, signInAnonymously, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getFirestore, collection, doc, setDoc, onSnapshot }
+import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const app = initializeApp(firebaseConfig);
@@ -135,29 +139,159 @@ let adminPin = localStorage.getItem('ibc_adminpin') || '';
 let isAdminBound=false;
 let fixtures=[], players=[], results={}, preds={}, localDraft={};
 let tab='predict';
+let curRound=null; // selected round (string); null = auto-pick the current one
 
-// seed data used by the Admin "Seed" button only
+// seed data used by the Admin "Load URC season" button only
+// URC 2026/27 regular season: 144 fixtures, 18 rounds. extId = TheSportsDB event id (league 4446);
+// the stage-2 sync function will upsert on it. Kickoffs are UTC.
 const SEED_FIXTURES = [
-  {id:'f64',order:64,day:'Fri 27 Nov',ko:'2026-11-27T18:00:00Z',home:'Italy',away:'Fiji',venue:'London'},
-  {id:'f65',order:65,day:'Fri 27 Nov',ko:'2026-11-27T20:10:00Z',home:'Ireland',away:'Australia',venue:'London'},
-  {id:'f66',order:66,day:'Sat 28 Nov',ko:'2026-11-28T13:10:00Z',home:'Wales',away:'Japan',venue:'London'},
-  {id:'f67',order:67,day:'Sat 28 Nov',ko:'2026-11-28T15:40:00Z',home:'England',away:'New Zealand',venue:'London'},
-  {id:'f68',order:68,day:'Sun 29 Nov',ko:'2026-11-29T13:10:00Z',home:'Scotland',away:'Argentina',venue:'London'},
-  {id:'f69',order:69,day:'Sun 29 Nov',ko:'2026-11-29T15:40:00Z',home:'France',away:'South Africa',venue:'London'},
+  {id:'u2550094',extId:'2550094',order:1,round:'1',day:"Fri 25 Sep",ko:'2026-09-25T18:45:00Z',home:"Benetton",away:"Dragons",venue:"Stadio di Monigo"},
+  {id:'u2550095',extId:'2550095',order:2,round:'1',day:"Fri 25 Sep",ko:'2026-09-25T18:45:00Z',home:"Connacht",away:"Stormers",venue:"Dexcom Stadium"},
+  {id:'u2550096',extId:'2550096',order:3,round:'1',day:"Fri 25 Sep",ko:'2026-09-25T18:45:00Z',home:"Ulster",away:"Edinburgh",venue:"Affidea Stadium"},
+  {id:'u2550097',extId:'2550097',order:4,round:'1',day:"Sat 26 Sep",ko:'2026-09-26T11:30:00Z',home:"Lions",away:"Leinster",venue:"Ellis Park Stadium"},
+  {id:'u2550098',extId:'2550098',order:5,round:'1',day:"Sat 26 Sep",ko:'2026-09-26T14:00:00Z',home:"The Sharks",away:"Ospreys",venue:"Hollywoodbets Kings Park Stadium"},
+  {id:'u2550099',extId:'2550099',order:6,round:'1',day:"Sat 26 Sep",ko:'2026-09-26T16:30:00Z',home:"Munster",away:"Glasgow",venue:"Thomond Park"},
+  {id:'u2550100',extId:'2550100',order:7,round:'1',day:"Sat 26 Sep",ko:'2026-09-26T16:30:00Z',home:"Zebre",away:"Bulls",venue:"Stadio Sergio Lanfranchi"},
+  {id:'u2550101',extId:'2550101',order:8,round:'1',day:"Sat 26 Sep",ko:'2026-09-26T18:45:00Z',home:"Scarlets",away:"Cardiff Rugby",venue:"Parc y Scarlets"},
+  {id:'u2550102',extId:'2550102',order:9,round:'2',day:"Fri 2 Oct",ko:'2026-10-02T18:45:00Z',home:"Benetton",away:"Connacht",venue:"Stadio di Monigo"},
+  {id:'u2550103',extId:'2550103',order:10,round:'2',day:"Fri 2 Oct",ko:'2026-10-02T18:45:00Z',home:"Cardiff Rugby",away:"Zebre",venue:"Cardiff Arms Park"},
+  {id:'u2550104',extId:'2550104',order:11,round:'2',day:"Fri 2 Oct",ko:'2026-10-02T18:45:00Z',home:"Edinburgh",away:"Stormers",venue:"The Hive Stadium Edinburgh"},
+  {id:'u2550105',extId:'2550105',order:12,round:'2',day:"Sat 3 Oct",ko:'2026-10-03T11:45:00Z',home:"Lions",away:"Ospreys",venue:"Ellis Park Stadium"},
+  {id:'u2550106',extId:'2550106',order:13,round:'2',day:"Sat 3 Oct",ko:'2026-10-03T14:00:00Z',home:"Dragons",away:"Scarlets",venue:"Rodney Parade"},
+  {id:'u2550107',extId:'2550107',order:14,round:'2',day:"Sat 3 Oct",ko:'2026-10-03T16:30:00Z',home:"The Sharks",away:"Leinster",venue:"Hollywoodbets Kings Park Stadium"},
+  {id:'u2550108',extId:'2550108',order:15,round:'2',day:"Sat 3 Oct",ko:'2026-10-03T16:30:00Z',home:"Glasgow",away:"Ulster",venue:"Scotstoun Stadium"},
+  {id:'u2550109',extId:'2550109',order:16,round:'2',day:"Sat 3 Oct",ko:'2026-10-03T18:45:00Z',home:"Munster",away:"Bulls",venue:"Thomond Park"},
+  {id:'u2550110',extId:'2550110',order:17,round:'3',day:"Fri 9 Oct",ko:'2026-10-09T18:45:00Z',home:"Glasgow",away:"Connacht",venue:"Scotstoun Stadium"},
+  {id:'u2550111',extId:'2550111',order:18,round:'3',day:"Fri 9 Oct",ko:'2026-10-09T18:45:00Z',home:"Dragons",away:"Ospreys",venue:"Rodney Parade"},
+  {id:'u2550112',extId:'2550112',order:19,round:'3',day:"Sat 10 Oct",ko:'2026-10-10T11:30:00Z',home:"Bulls",away:"Lions",venue:"Loftus Versfeld Stadium"},
+  {id:'u2550113',extId:'2550113',order:20,round:'3',day:"Sat 10 Oct",ko:'2026-10-10T14:00:00Z',home:"Stormers",away:"The Sharks",venue:"DHL Stadium"},
+  {id:'u2550114',extId:'2550114',order:21,round:'3',day:"Sat 10 Oct",ko:'2026-10-10T14:00:00Z',home:"Zebre",away:"Edinburgh",venue:"Stadio Sergio Lanfranchi"},
+  {id:'u2550115',extId:'2550115',order:22,round:'3',day:"Sat 10 Oct",ko:'2026-10-10T16:30:00Z',home:"Scarlets",away:"Benetton",venue:"Parc y Scarlets"},
+  {id:'u2550116',extId:'2550116',order:23,round:'3',day:"Sat 10 Oct",ko:'2026-10-10T16:30:00Z',home:"Ulster",away:"Munster",venue:"Affidea Stadium"},
+  {id:'u2550117',extId:'2550117',order:24,round:'3',day:"Sat 10 Oct",ko:'2026-10-10T18:45:00Z',home:"Leinster",away:"Cardiff Rugby",venue:"Aviva Stadium"},
+  {id:'u2550118',extId:'2550118',order:25,round:'4',day:"Fri 23 Oct",ko:'2026-10-23T18:45:00Z',home:"Edinburgh",away:"Lions",venue:"The Hive Stadium Edinburgh"},
+  {id:'u2550119',extId:'2550119',order:26,round:'4',day:"Fri 23 Oct",ko:'2026-10-23T18:45:00Z',home:"Connacht",away:"Zebre",venue:"Dexcom Stadium"},
+  {id:'u2550120',extId:'2550120',order:27,round:'4',day:"Fri 23 Oct",ko:'2026-10-23T18:45:00Z',home:"Cardiff Rugby",away:"The Sharks",venue:"Cardiff Arms Park"},
+  {id:'u2550121',extId:'2550121',order:28,round:'4',day:"Sat 24 Oct",ko:'2026-10-24T11:45:00Z',home:"Bulls",away:"Ulster",venue:"Loftus Versfeld Stadium"},
+  {id:'u2550122',extId:'2550122',order:29,round:'4',day:"Sat 24 Oct",ko:'2026-10-24T14:00:00Z',home:"Benetton",away:"Glasgow",venue:"Stadio di Monigo"},
+  {id:'u2550123',extId:'2550123',order:30,round:'4',day:"Sat 24 Oct",ko:'2026-10-24T14:00:00Z',home:"Stormers",away:"Scarlets",venue:"DHL Stadium"},
+  {id:'u2550124',extId:'2550124',order:31,round:'4',day:"Sat 24 Oct",ko:'2026-10-24T17:00:00Z',home:"Leinster",away:"Munster",venue:"Aviva Stadium"},
+  {id:'u2550125',extId:'2550125',order:32,round:'4',day:"Sat 24 Oct",ko:'2026-10-24T18:45:00Z',home:"Ospreys",away:"Dragons",venue:"St Helen's Rugby and Cricket Ground"},
+  {id:'u2550126',extId:'2550126',order:33,round:'5',day:"Fri 30 Oct",ko:'2026-10-30T19:45:00Z',home:"Connacht",away:"Leinster",venue:"Dexcom Stadium"},
+  {id:'u2550127',extId:'2550127',order:34,round:'5',day:"Fri 30 Oct",ko:'2026-10-30T19:45:00Z',home:"Glasgow",away:"Lions",venue:"Scotstoun Stadium"},
+  {id:'u2550128',extId:'2550128',order:35,round:'5',day:"Sat 31 Oct",ko:'2026-10-31T12:45:00Z',home:"Stormers",away:"Ulster",venue:"DHL Stadium"},
+  {id:'u2550129',extId:'2550129',order:36,round:'5',day:"Sat 31 Oct",ko:'2026-10-31T15:00:00Z',home:"Bulls",away:"Scarlets",venue:"Loftus Versfeld Stadium"},
+  {id:'u2550130',extId:'2550130',order:37,round:'5',day:"Sat 31 Oct",ko:'2026-10-31T15:00:00Z',home:"Benetton",away:"Edinburgh",venue:"Stadio di Monigo"},
+  {id:'u2550131',extId:'2550131',order:38,round:'5',day:"Sat 31 Oct",ko:'2026-10-31T17:30:00Z',home:"Dragons",away:"Zebre",venue:"Rodney Parade"},
+  {id:'u2550132',extId:'2550132',order:39,round:'5',day:"Sat 31 Oct",ko:'2026-10-31T17:30:00Z',home:"Munster",away:"The Sharks",venue:"Thomond Park"},
+  {id:'u2550133',extId:'2550133',order:40,round:'5',day:"Sat 31 Oct",ko:'2026-10-31T19:45:00Z',home:"Ospreys",away:"Cardiff Rugby",venue:"St Helen's Rugby and Cricket Ground"},
+  {id:'u2550134',extId:'2550134',order:41,round:'6',day:"Fri 4 Dec",ko:'2026-12-04T19:45:00Z',home:"Edinburgh",away:"Dragons",venue:"The Hive Stadium Edinburgh"},
+  {id:'u2550135',extId:'2550135',order:42,round:'6',day:"Fri 4 Dec",ko:'2026-12-04T19:45:00Z',home:"Ospreys",away:"Leinster",venue:"St Helen's Rugby and Cricket Ground"},
+  {id:'u2550136',extId:'2550136',order:43,round:'6',day:"Sat 5 Dec",ko:'2026-12-05T12:30:00Z',home:"Lions",away:"Bulls",venue:"Ellis Park Stadium"},
+  {id:'u2550137',extId:'2550137',order:44,round:'6',day:"Sat 5 Dec",ko:'2026-12-05T15:00:00Z',home:"Cardiff Rugby",away:"Ulster",venue:"Cardiff Arms Park"},
+  {id:'u2550138',extId:'2550138',order:45,round:'6',day:"Sat 5 Dec",ko:'2026-12-05T15:00:00Z',home:"The Sharks",away:"Stormers",venue:"Hollywoodbets Kings Park Stadium"},
+  {id:'u2550139',extId:'2550139',order:46,round:'6',day:"Sat 5 Dec",ko:'2026-12-05T17:15:00Z',home:"Scarlets",away:"Connacht",venue:"Parc y Scarlets"},
+  {id:'u2550140',extId:'2550140',order:47,round:'6',day:"Sat 5 Dec",ko:'2026-12-05T19:45:00Z',home:"Glasgow",away:"Benetton",venue:"Scotstoun Stadium"},
+  {id:'u2550141',extId:'2550141',order:48,round:'6',day:"Sat 5 Dec",ko:'2026-12-05T19:45:00Z',home:"Zebre",away:"Munster",venue:"Stadio Sergio Lanfranchi"},
+  {id:'u2550142',extId:'2550142',order:49,round:'7',day:"Fri 18 Dec",ko:'2026-12-18T19:45:00Z',home:"Munster",away:"Scarlets",venue:"Thomond Park"},
+  {id:'u2550143',extId:'2550143',order:50,round:'7',day:"Fri 18 Dec",ko:'2026-12-18T19:45:00Z',home:"Ulster",away:"Ospreys",venue:"Affidea Stadium"},
+  {id:'u2550144',extId:'2550144',order:51,round:'7',day:"Sat 19 Dec",ko:'2026-12-19T13:30:00Z',home:"Zebre",away:"Benetton",venue:"Stadio Sergio Lanfranchi"},
+  {id:'u2550145',extId:'2550145',order:52,round:'7',day:"Sat 19 Dec",ko:'2026-12-19T14:00:00Z',home:"Stormers",away:"Lions",venue:"DHL Stadium"},
+  {id:'u2550146',extId:'2550146',order:53,round:'7',day:"Sat 19 Dec",ko:'2026-12-19T15:00:00Z',home:"Cardiff Rugby",away:"Dragons",venue:"Cardiff Arms Park"},
+  {id:'u2550147',extId:'2550147',order:54,round:'7',day:"Sat 19 Dec",ko:'2026-12-19T16:30:00Z',home:"The Sharks",away:"Bulls",venue:"Hollywoodbets Kings Park Stadium"},
+  {id:'u2550148',extId:'2550148',order:55,round:'7',day:"Sat 19 Dec",ko:'2026-12-19T17:30:00Z',home:"Leinster",away:"Glasgow",venue:"Aviva Stadium"},
+  {id:'u2550149',extId:'2550149',order:56,round:'7',day:"Sat 19 Dec",ko:'2026-12-19T19:45:00Z',home:"Connacht",away:"Edinburgh",venue:"Dexcom Stadium"},
+  {id:'u2550150',extId:'2550150',order:57,round:'8',day:"Sat 26 Dec",ko:'2026-12-26T15:00:00Z',home:"Dragons",away:"Cardiff Rugby",venue:"Rodney Parade"},
+  {id:'u2550151',extId:'2550151',order:58,round:'8',day:"Sat 26 Dec",ko:'2026-12-26T17:30:00Z',home:"Ospreys",away:"Scarlets",venue:"St Helen's Rugby and Cricket Ground"},
+  {id:'u2550152',extId:'2550152',order:59,round:'8',day:"Sun 27 Dec",ko:'2026-12-27T13:30:00Z',home:"Benetton",away:"Zebre",venue:"Stadio di Monigo"},
+  {id:'u2550153',extId:'2550153',order:60,round:'8',day:"Sun 27 Dec",ko:'2026-12-27T15:00:00Z',home:"Edinburgh",away:"Glasgow",venue:"The Hive Stadium Edinburgh"},
+  {id:'u2550154',extId:'2550154',order:61,round:'8',day:"Sun 27 Dec",ko:'2026-12-27T17:30:00Z',home:"Ulster",away:"Connacht",venue:"Affidea Stadium"},
+  {id:'u2550155',extId:'2550155',order:62,round:'8',day:"Sun 27 Dec",ko:'2026-12-27T19:45:00Z',home:"Munster",away:"Leinster",venue:"Thomond Park"},
+  {id:'u2550156',extId:'2550156',order:63,round:'9',day:"Sat 2 Jan",ko:'2027-01-02T15:00:00Z',home:"Zebre",away:"Glasgow",venue:"Stadio Sergio Lanfranchi"},
+  {id:'u2550157',extId:'2550157',order:64,round:'9',day:"Sat 2 Jan",ko:'2027-01-02T15:00:00Z',home:"The Sharks",away:"Lions",venue:"Hollywoodbets Kings Park Stadium"},
+  {id:'u2550158',extId:'2550158',order:65,round:'9',day:"Sat 2 Jan",ko:'2027-01-02T15:00:00Z',home:"Scarlets",away:"Dragons",venue:"Parc y Scarlets"},
+  {id:'u2550159',extId:'2550159',order:66,round:'9',day:"Sat 2 Jan",ko:'2027-01-02T17:15:00Z',home:"Connacht",away:"Munster",venue:"Dexcom Stadium"},
+  {id:'u2550160',extId:'2550160',order:67,round:'9',day:"Sat 2 Jan",ko:'2027-01-02T17:30:00Z',home:"Cardiff Rugby",away:"Ospreys",venue:"Cardiff Arms Park"},
+  {id:'u2550161',extId:'2550161',order:68,round:'9',day:"Sat 2 Jan",ko:'2027-01-02T17:30:00Z',home:"Edinburgh",away:"Benetton",venue:"The Hive Stadium Edinburgh"},
+  {id:'u2550162',extId:'2550162',order:69,round:'9',day:"Sat 2 Jan",ko:'2027-01-02T19:45:00Z',home:"Leinster",away:"Ulster",venue:"Aviva Stadium"},
+  {id:'u2550163',extId:'2550163',order:70,round:'9',day:"Sun 3 Jan",ko:'2027-01-03T14:00:00Z',home:"Stormers",away:"Bulls",venue:"DHL Stadium"},
+  {id:'u2550164',extId:'2550164',order:71,round:'10',day:"Fri 22 Jan",ko:'2027-01-22T19:45:00Z',home:"Glasgow",away:"Scarlets",venue:"Scotstoun Stadium"},
+  {id:'u2550165',extId:'2550165',order:72,round:'10',day:"Fri 22 Jan",ko:'2027-01-22T19:45:00Z',home:"Ulster",away:"The Sharks",venue:"Affidea Stadium"},
+  {id:'u2550166',extId:'2550166',order:73,round:'10',day:"Sat 23 Jan",ko:'2027-01-23T12:45:00Z',home:"Lions",away:"Zebre",venue:"Ellis Park Stadium"},
+  {id:'u2550167',extId:'2550167',order:74,round:'10',day:"Sat 23 Jan",ko:'2027-01-23T15:00:00Z',home:"Ospreys",away:"Edinburgh",venue:"St Helen's Rugby and Cricket Ground"},
+  {id:'u2550168',extId:'2550168',order:75,round:'10',day:"Sat 23 Jan",ko:'2027-01-23T15:00:00Z',home:"Stormers",away:"Cardiff Rugby",venue:"DHL Stadium"},
+  {id:'u2550169',extId:'2550169',order:76,round:'10',day:"Sat 23 Jan",ko:'2027-01-23T17:30:00Z',home:"Benetton",away:"Bulls",venue:"Stadio di Monigo"},
+  {id:'u2550170',extId:'2550170',order:77,round:'10',day:"Sat 23 Jan",ko:'2027-01-23T17:30:00Z',home:"Leinster",away:"Dragons",venue:"Aviva Stadium"},
+  {id:'u2550171',extId:'2550171',order:78,round:'10',day:"Sat 23 Jan",ko:'2027-01-23T19:45:00Z',home:"Munster",away:"Connacht",venue:"Thomond Park"},
+  {id:'u2550172',extId:'2550172',order:79,round:'11',day:"Fri 29 Jan",ko:'2027-01-29T19:45:00Z',home:"Dragons",away:"Munster",venue:"Rodney Parade"},
+  {id:'u2550173',extId:'2550173',order:80,round:'11',day:"Fri 29 Jan",ko:'2027-01-29T19:45:00Z',home:"Glasgow",away:"Ospreys",venue:"Scotstoun Stadium"},
+  {id:'u2550174',extId:'2550174',order:81,round:'11',day:"Sat 30 Jan",ko:'2027-01-30T12:45:00Z',home:"Lions",away:"Cardiff Rugby",venue:"Ellis Park Stadium"},
+  {id:'u2550175',extId:'2550175',order:82,round:'11',day:"Sat 30 Jan",ko:'2027-01-30T15:00:00Z',home:"Scarlets",away:"Edinburgh",venue:"Parc y Scarlets"},
+  {id:'u2550176',extId:'2550176',order:83,round:'11',day:"Sat 30 Jan",ko:'2027-01-30T15:00:00Z',home:"Stormers",away:"Zebre",venue:"DHL Stadium"},
+  {id:'u2550177',extId:'2550177',order:84,round:'11',day:"Sat 30 Jan",ko:'2027-01-30T17:30:00Z',home:"Leinster",away:"Bulls",venue:"Aviva Stadium"},
+  {id:'u2550178',extId:'2550178',order:85,round:'11',day:"Sat 30 Jan",ko:'2027-01-30T19:45:00Z',home:"Benetton",away:"The Sharks",venue:"Stadio di Monigo"},
+  {id:'u2550179',extId:'2550179',order:86,round:'11',day:"Sat 30 Jan",ko:'2027-01-30T19:45:00Z',home:"Connacht",away:"Ulster",venue:"Dexcom Stadium"},
+  {id:'u2550180',extId:'2550180',order:87,round:'8',day:"Sat 20 Feb",ko:'2027-02-20T12:00:00Z',home:"Lions",away:"The Sharks",venue:"Ellis Park Stadium"},
+  {id:'u2550181',extId:'2550181',order:88,round:'8',day:"Sun 21 Feb",ko:'2027-02-21T13:00:00Z',home:"Bulls",away:"Stormers",venue:"Loftus Versfeld Stadium"},
+  {id:'u2550182',extId:'2550182',order:89,round:'12',day:"Fri 26 Feb",ko:'2027-02-26T19:45:00Z',home:"Dragons",away:"Ulster",venue:"Rodney Parade"},
+  {id:'u2550183',extId:'2550183',order:90,round:'12',day:"Fri 26 Feb",ko:'2027-02-26T19:45:00Z',home:"Munster",away:"Benetton",venue:"Thomond Park"},
+  {id:'u2550184',extId:'2550184',order:91,round:'12',day:"Sat 27 Feb",ko:'2027-02-27T12:30:00Z',home:"Lions",away:"Stormers",venue:"Ellis Park Stadium"},
+  {id:'u2550185',extId:'2550185',order:92,round:'12',day:"Sat 27 Feb",ko:'2027-02-27T15:00:00Z',home:"Bulls",away:"The Sharks",venue:"Loftus Versfeld Stadium"},
+  {id:'u2550186',extId:'2550186',order:93,round:'12',day:"Sat 27 Feb",ko:'2027-02-27T15:00:00Z',home:"Cardiff Rugby",away:"Glasgow",venue:"Cardiff Arms Park"},
+  {id:'u2550187',extId:'2550187',order:94,round:'12',day:"Sat 27 Feb",ko:'2027-02-27T17:30:00Z',home:"Ospreys",away:"Connacht",venue:"St Helen's Rugby and Cricket Ground"},
+  {id:'u2550188',extId:'2550188',order:95,round:'12',day:"Sat 27 Feb",ko:'2027-02-27T17:30:00Z',home:"Zebre",away:"Scarlets",venue:"Stadio Sergio Lanfranchi"},
+  {id:'u2550189',extId:'2550189',order:96,round:'12',day:"Sat 27 Feb",ko:'2027-02-27T19:45:00Z',home:"Edinburgh",away:"Leinster",venue:"The Hive Stadium Edinburgh"},
+  {id:'u2550190',extId:'2550190',order:97,round:'13',day:"Fri 19 Mar",ko:'2027-03-19T17:00:00Z',home:"The Sharks",away:"Edinburgh",venue:"Hollywoodbets Kings Park Stadium"},
+  {id:'u2550191',extId:'2550191',order:98,round:'13',day:"Fri 19 Mar",ko:'2027-03-19T19:45:00Z',home:"Connacht",away:"Cardiff Rugby",venue:"Dexcom Stadium"},
+  {id:'u2550192',extId:'2550192',order:99,round:'13',day:"Fri 19 Mar",ko:'2027-03-19T19:45:00Z',home:"Glasgow",away:"Stormers",venue:"Scotstoun Stadium"},
+  {id:'u2550193',extId:'2550193',order:100,round:'13',day:"Sat 20 Mar",ko:'2027-03-20T15:00:00Z',home:"Bulls",away:"Dragons",venue:"Loftus Versfeld Stadium"},
+  {id:'u2550194',extId:'2550194',order:101,round:'13',day:"Sat 20 Mar",ko:'2027-03-20T15:00:00Z',home:"Ulster",away:"Zebre",venue:"Affidea Stadium"},
+  {id:'u2550195',extId:'2550195',order:102,round:'13',day:"Sat 20 Mar",ko:'2027-03-20T17:30:00Z',home:"Munster",away:"Ospreys",venue:"Thomond Park"},
+  {id:'u2550196',extId:'2550196',order:103,round:'13',day:"Sat 20 Mar",ko:'2027-03-20T17:30:00Z',home:"Scarlets",away:"Lions",venue:"Parc y Scarlets"},
+  {id:'u2550197',extId:'2550197',order:104,round:'13',day:"Sat 20 Mar",ko:'2027-03-20T19:45:00Z',home:"Leinster",away:"Benetton",venue:"Aviva Stadium"},
+  {id:'u2550198',extId:'2550198',order:105,round:'14',day:"Fri 26 Mar",ko:'2027-03-26T19:45:00Z',home:"Glasgow",away:"Zebre",venue:"Scotstoun Stadium"},
+  {id:'u2550199',extId:'2550199',order:106,round:'14',day:"Fri 26 Mar",ko:'2027-03-26T19:45:00Z',home:"Scarlets",away:"Leinster",venue:"Parc y Scarlets"},
+  {id:'u2550200',extId:'2550200',order:107,round:'14',day:"Sat 27 Mar",ko:'2027-03-27T12:00:00Z',home:"Bulls",away:"Edinburgh",venue:"Loftus Versfeld Stadium"},
+  {id:'u2550201',extId:'2550201',order:108,round:'14',day:"Sat 27 Mar",ko:'2027-03-27T14:15:00Z',home:"Connacht",away:"Lions",venue:"Dexcom Stadium"},
+  {id:'u2550202',extId:'2550202',order:109,round:'14',day:"Sat 27 Mar",ko:'2027-03-27T16:30:00Z',home:"The Sharks",away:"Dragons",venue:"Hollywoodbets Kings Park Stadium"},
+  {id:'u2550203',extId:'2550203',order:110,round:'14',day:"Sat 27 Mar",ko:'2027-03-27T17:30:00Z',home:"Cardiff Rugby",away:"Munster",venue:"Cardiff Arms Park"},
+  {id:'u2550204',extId:'2550204',order:111,round:'14',day:"Sat 27 Mar",ko:'2027-03-27T19:45:00Z',home:"Benetton",away:"Ulster",venue:"Stadio di Monigo"},
+  {id:'u2550205',extId:'2550205',order:112,round:'14',day:"Sat 27 Mar",ko:'2027-03-27T19:45:00Z',home:"Ospreys",away:"Stormers",venue:"St Helen's Rugby and Cricket Ground"},
+  {id:'u2550213',extId:'2550213',order:113,round:'15',day:"Fri 16 Apr",ko:'2027-04-16T17:30:00Z',home:"Zebre",away:"The Sharks",venue:"Stadio Sergio Lanfranchi"},
+  {id:'u2550206',extId:'2550206',order:114,round:'15',day:"Fri 16 Apr",ko:'2027-04-16T18:45:00Z',home:"Dragons",away:"Glasgow",venue:"Rodney Parade"},
+  {id:'u2550207',extId:'2550207',order:115,round:'15',day:"Fri 16 Apr",ko:'2027-04-16T18:45:00Z',home:"Edinburgh",away:"Cardiff Rugby",venue:"The Hive Stadium Edinburgh"},
+  {id:'u2550208',extId:'2550208',order:116,round:'15',day:"Sat 17 Apr",ko:'2027-04-17T11:45:00Z',home:"Lions",away:"Munster",venue:"Ellis Park Stadium"},
+  {id:'u2550209',extId:'2550209',order:117,round:'15',day:"Sat 17 Apr",ko:'2027-04-17T14:00:00Z',home:"Stormers",away:"Benetton",venue:"DHL Stadium"},
+  {id:'u2550210',extId:'2550210',order:118,round:'15',day:"Sat 17 Apr",ko:'2027-04-17T16:30:00Z',home:"Ospreys",away:"Bulls",venue:"St Helen's Rugby and Cricket Ground"},
+  {id:'u2550211',extId:'2550211',order:119,round:'15',day:"Sat 17 Apr",ko:'2027-04-17T16:45:00Z',home:"Leinster",away:"Connacht",venue:"Aviva Stadium"},
+  {id:'u2550212',extId:'2550212',order:120,round:'15',day:"Sat 17 Apr",ko:'2027-04-17T18:45:00Z',home:"Ulster",away:"Scarlets",venue:"Affidea Stadium"},
+  {id:'u2550214',extId:'2550214',order:121,round:'16',day:"Fri 23 Apr",ko:'2027-04-23T17:00:00Z',home:"Zebre",away:"Ospreys",venue:"Stadio Sergio Lanfranchi"},
+  {id:'u2550215',extId:'2550215',order:122,round:'16',day:"Fri 23 Apr",ko:'2027-04-23T18:45:00Z',home:"Ulster",away:"Leinster",venue:"Affidea Stadium"},
+  {id:'u2550216',extId:'2550216',order:123,round:'16',day:"Fri 23 Apr",ko:'2027-04-23T19:05:00Z',home:"Cardiff Rugby",away:"Bulls",venue:"Cardiff Arms Park"},
+  {id:'u2550217',extId:'2550217',order:124,round:'16',day:"Sat 24 Apr",ko:'2027-04-24T11:45:00Z',home:"Lions",away:"Benetton",venue:"Ellis Park Stadium"},
+  {id:'u2550218',extId:'2550218',order:125,round:'16',day:"Sat 24 Apr",ko:'2027-04-24T14:00:00Z',home:"Scarlets",away:"The Sharks",venue:"Parc y Scarlets"},
+  {id:'u2550219',extId:'2550219',order:126,round:'16',day:"Sat 24 Apr",ko:'2027-04-24T16:05:00Z',home:"Stormers",away:"Munster",venue:"DHL Stadium"},
+  {id:'u2550220',extId:'2550220',order:127,round:'16',day:"Sat 24 Apr",ko:'2027-04-24T16:45:00Z',home:"Glasgow",away:"Edinburgh",venue:"Scotstoun Stadium"},
+  {id:'u2550221',extId:'2550221',order:128,round:'16',day:"Sat 24 Apr",ko:'2027-04-24T18:45:00Z',home:"Connacht",away:"Dragons",venue:"Dexcom Stadium"},
+  {id:'u2550222',extId:'2550222',order:129,round:'17',day:"Fri 7 May",ko:'2027-05-07T18:45:00Z',home:"Dragons",away:"Lions",venue:"Rodney Parade"},
+  {id:'u2550223',extId:'2550223',order:130,round:'17',day:"Fri 7 May",ko:'2027-05-07T18:45:00Z',home:"Edinburgh",away:"Zebre",venue:"The Hive Stadium Edinburgh"},
+  {id:'u2550224',extId:'2550224',order:131,round:'17',day:"Sat 8 May",ko:'2027-05-08T11:30:00Z',home:"The Sharks",away:"Connacht",venue:"Hollywoodbets Kings Park Stadium"},
+  {id:'u2550225',extId:'2550225',order:132,round:'17',day:"Sat 8 May",ko:'2027-05-08T14:00:00Z',home:"Bulls",away:"Glasgow",venue:"Loftus Versfeld Stadium"},
+  {id:'u2550226',extId:'2550226',order:133,round:'17',day:"Sat 8 May",ko:'2027-05-08T16:15:00Z',home:"Munster",away:"Ulster",venue:"Thomond Park"},
+  {id:'u2550227',extId:'2550227',order:134,round:'17',day:"Sat 8 May",ko:'2027-05-08T16:30:00Z',home:"Scarlets",away:"Ospreys",venue:"Parc y Scarlets"},
+  {id:'u2550228',extId:'2550228',order:135,round:'17',day:"Sat 8 May",ko:'2027-05-08T18:45:00Z',home:"Leinster",away:"Stormers",venue:"Aviva Stadium"},
+  {id:'u2550229',extId:'2550229',order:136,round:'17',day:"Sat 8 May",ko:'2027-05-08T18:45:00Z',home:"Benetton",away:"Cardiff Rugby",venue:"Stadio di Monigo"},
+  {id:'u2550230',extId:'2550230',order:137,round:'18',day:"Fri 14 May",ko:'2027-05-14T18:45:00Z',home:"Edinburgh",away:"Munster",venue:"The Hive Stadium Edinburgh"},
+  {id:'u2550231',extId:'2550231',order:138,round:'18',day:"Fri 14 May",ko:'2027-05-14T18:45:00Z',home:"Ospreys",away:"Benetton",venue:"St Helen's Rugby and Cricket Ground"},
+  {id:'u2550232',extId:'2550232',order:139,round:'18',day:"Fri 14 May",ko:'2027-05-14T18:45:00Z',home:"Ulster",away:"Lions",venue:"Affidea Stadium"},
+  {id:'u2550233',extId:'2550233',order:140,round:'18',day:"Sat 15 May",ko:'2027-05-15T11:30:00Z',home:"Bulls",away:"Connacht",venue:"Loftus Versfeld Stadium"},
+  {id:'u2550234',extId:'2550234',order:141,round:'18',day:"Sat 15 May",ko:'2027-05-15T14:00:00Z',home:"Cardiff Rugby",away:"Scarlets",venue:"Cardiff Arms Park"},
+  {id:'u2550235',extId:'2550235',order:142,round:'18',day:"Sat 15 May",ko:'2027-05-15T14:00:00Z',home:"The Sharks",away:"Glasgow",venue:"Hollywoodbets Kings Park Stadium"},
+  {id:'u2550236',extId:'2550236',order:143,round:'18',day:"Sat 15 May",ko:'2027-05-15T16:30:00Z',home:"Dragons",away:"Stormers",venue:"Rodney Parade"},
+  {id:'u2550237',extId:'2550237',order:144,round:'18',day:"Sat 15 May",ko:'2027-05-15T16:30:00Z',home:"Zebre",away:"Leinster",venue:"Stadio Sergio Lanfranchi"},
 ];
-const SEED_PLAYERS = [
-  {name:'Andre',carryIn:141,seasonCorrect:48,seasonPreds:63,seasonWins:8},
-  {name:'Menso',carryIn:138,seasonCorrect:48,seasonPreds:63,seasonWins:7},
-  {name:'Matt',carryIn:131,seasonCorrect:46,seasonPreds:63,seasonWins:6},
-  {name:'Chris',carryIn:127,seasonCorrect:44,seasonPreds:63,seasonWins:8},
-  {name:'Marc',carryIn:127,seasonCorrect:44,seasonPreds:62,seasonWins:8},
-  {name:'Keith',carryIn:122,seasonCorrect:45,seasonPreds:63,seasonWins:5},
-  {name:'Russ',carryIn:121,seasonCorrect:45,seasonPreds:63,seasonWins:4},
-  {name:'Billy',carryIn:119,seasonCorrect:44,seasonPreds:63,seasonWins:6},
-  {name:'Will',carryIn:118,seasonCorrect:44,seasonPreds:63,seasonWins:3},
-  {name:'Gert',carryIn:117,seasonCorrect:45,seasonPreds:63,seasonWins:5},
-  {name:'James',carryIn:107,seasonCorrect:42,seasonPreds:63,seasonWins:2},
-];
+// the eleven players, all reset to zero for the URC
+const SEED_PLAYERS = ["Andre","Menso","Matt","Chris","Marc","Keith","Russ","Billy","Will","Gert","James"].map(name=>({name,carryIn:0,seasonCorrect:0,seasonPreds:0,seasonWins:0}));
 
 // ---------- helpers ----------
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
@@ -256,17 +390,46 @@ async function savePick(fx,hi,ai,btn,msg){
   }
 }
 
+// ---------- rounds ----------
+function roundList(){ // distinct round labels, in numeric order
+  return [...new Set(fixtures.map(f=>String(f.round||'')))].sort((a,b)=>(parseFloat(a)||0)-(parseFloat(b)||0)||a.localeCompare(b));
+}
+function roundFixtures(r){return fixtures.filter(f=>String(f.round||'')===r);}
+function roundDone(r){return roundFixtures(r).every(f=>results[f.id]&&results[f.id].home!=null);}
+function pickRound(){ // the selected round, else the first round not fully played, else the last
+  const rs=roundList();if(!rs.length)return null;
+  if(curRound!==null&&rs.includes(curRound))return curRound;
+  return rs.find(r=>!roundDone(r))||rs[rs.length-1];
+}
+function roundLabel(r){
+  const fs=roundFixtures(r);if(!fs.length)return 'Round '+r;
+  const k=fs.map(f=>f.ko).sort();
+  return 'Round '+r+'  ·  '+localDay(k[0])+(localDay(k[k.length-1])!==localDay(k[0])?' – '+localDay(k[k.length-1]):'')+(roundDone(r)?'  ✓':'');
+}
+function roundNav(r,onChange){
+  const rs=roundList(),i=rs.indexOf(r),nav=el('div','rnav');
+  const prev=el('button',null,'‹'),next=el('button',null,'›'),sel=el('select');
+  prev.title='Previous round';next.title='Next round';prev.disabled=i<=0;next.disabled=i>=rs.length-1;
+  rs.forEach(x=>{const o=new Option(roundLabel(x),x);sel.appendChild(o);});sel.value=r;
+  const go=x=>{curRound=x;onChange();};
+  prev.addEventListener('click',()=>go(rs[i-1]));next.addEventListener('click',()=>go(rs[i+1]));
+  sel.addEventListener('change',()=>go(sel.value));
+  nav.appendChild(prev);nav.appendChild(sel);nav.appendChild(next);return nav;
+}
+
 // ---------- rendering ----------
 function renderPredict(){
   const body=document.getElementById('predict-body');body.innerHTML='';
-  if(!fixtures.length){body.appendChild(el('div','loading','Waiting for fixtures. If this is a new project, open Admin and seed the data.'));return;}
+  if(!fixtures.length){body.appendChild(el('div','loading','Waiting for fixtures. If this is a new project, open Admin and load the URC season.'));return;}
+  const rnd=pickRound(),rfx=roundFixtures(rnd);
   if(!meId){const c=el('div','card');c.appendChild(el('div','msg','Pick your name and enter your PIN (top right) to make predictions. First time with a name sets its PIN.'));body.appendChild(c);}
+  body.appendChild(roundNav(rnd,renderPredict));
   const tzc=el('div','champ');tzc.style.margin='0 4px 6px';
-  const ab=tzAbbr(new Date(fixtures[0].ko));
+  const ab=tzAbbr(new Date(rfx[0].ko));
   tzc.textContent='Kickoff times in your local time'+(ab?' ('+ab+')':'')+', London in brackets. Picks lock at kickoff.';
   body.appendChild(tzc);
   let lastDay=null;
-  fixtures.forEach(fx=>{
+  rfx.forEach(fx=>{
     const dl=localDay(fx.ko);if(dl!==lastDay){body.appendChild(el('div','dayhdr',dl));lastDay=dl;}
     const card=el('div','card'),row=el('div','fix'),teams=el('div','teams');
     teams.appendChild(el('div','mt',fx.home+'  v  '+fx.away));
@@ -355,19 +518,27 @@ function renderAdmin(){
   ap.appendChild(el('div','champ','New players start at zero. Set a carry-in only if someone joins with points already. They claim their name with their own PIN.'));
   body.appendChild(ap);
 
-  if(!fixtures.length||!players.length){
-    const sc=el('div','card');sc.appendChild(el('div','dayhdr','Set up the pool'));
-    sc.appendChild(el('div','msg','Load the six finals fixtures, the eleven players and their carry-in totals.'));
-    const sb=el('button','primary','Seed fixtures & players');const sm=el('span','msg');sm.style.marginLeft='10px';
+  { // Load the URC season + reset players (idempotent; PINs in secrets/ are untouched)
+    const sc=el('div','card');sc.appendChild(el('div','dayhdr','Load URC season & reset players'));
+    sc.appendChild(el('div','msg','Writes all '+SEED_FIXTURES.length+' URC 2026/27 fixtures, removes any other fixtures and their results, and resets every player (the eleven names plus anyone added) to zero. Player PINs are kept. Predictions already made on removed fixtures stay in the database but no longer count.'));
+    const sb=el('button','primary','Load URC season & reset players');const sm=el('span','msg');sm.style.marginLeft='10px';
     sb.addEventListener('click',async()=>{
       if(!isAdminBound){sm.textContent='Unlock with the organiser PIN first.';sm.className='msg bad';return;}
-      sb.disabled=true;sm.textContent='Seeding…';
+      if(!confirm('Load the URC season and reset ALL players to zero? This cannot be undone.'))return;
+      sb.disabled=true;sm.className='msg';
       try{
-        await setDoc(doc(db,'meta','config'),{round:'Nations Championship Finals'});
+        sm.textContent='Writing fixtures…';
+        const keep=new Set(SEED_FIXTURES.map(f=>f.id));
         for(const f of SEED_FIXTURES){const {id,...d}=f;await setDoc(doc(db,'fixtures',id),d);}
-        for(const p of SEED_PLAYERS){await setDoc(doc(db,'players',p.name),p);}
-        sm.textContent='Seeded ✓';sm.className='msg ok';
-      }catch(e){sm.textContent='Failed. Check the organiser PIN and rules.';sm.className='msg bad';sb.disabled=false;}
+        sm.textContent='Removing old fixtures…';
+        for(const f of fixtures){if(!keep.has(f.id)){await deleteDoc(doc(db,'fixtures',f.id));if(results[f.id])await deleteDoc(doc(db,'results',f.id));}}
+        sm.textContent='Resetting players…';
+        const names=new Set([...SEED_PLAYERS.map(p=>p.name),...players.map(p=>p.name)]);
+        for(const n of names){await setDoc(doc(db,'players',n),{carryIn:0,seasonCorrect:0,seasonPreds:0,seasonWins:0});}
+        await setDoc(doc(db,'meta','config'),{round:'1'});
+        curRound=null;sm.textContent='Done ✓ '+SEED_FIXTURES.length+' fixtures, '+names.size+' players at zero.';sm.className='msg ok';
+      }catch(e){sm.textContent='Failed part-way ('+(e&&e.code||'error')+'). Check the organiser PIN, then run it again (safe to repeat).';sm.className='msg bad';}
+      sb.disabled=false;
     });
     const bar=el('div','savebar');bar.appendChild(sb);bar.appendChild(sm);sc.appendChild(bar);
     body.appendChild(sc);
@@ -375,7 +546,8 @@ function renderAdmin(){
 
   if(fixtures.length){
     const rc=el('div','card');rc.appendChild(el('div','dayhdr','Enter actual results'));
-    fixtures.forEach(fx=>{
+    const ar=pickRound();rc.appendChild(roundNav(ar,renderAdmin));
+    roundFixtures(ar).forEach(fx=>{
       const r=el('div','admin-fix');r.appendChild(el('div','teams',fx.home+' v '+fx.away));
       const res=results[fx.id]||{},sl=el('div','scoreline');
       const hi=el('input');hi.type='number';hi.min='0';hi.value=res.home!=null?res.home:'';
