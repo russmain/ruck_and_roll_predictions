@@ -69,6 +69,45 @@
   .rnav select{flex:1;min-width:0;background:var(--chip);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:14px;font-weight:650}
   .rnav button{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;cursor:pointer}
   .rnav button:disabled{opacity:.35;cursor:default}
+  .rnav .next{background:var(--accent);color:#06281a;border-color:var(--accent);white-space:nowrap}
+  .who button.primary{padding:7px 14px;font-size:13px}
+  .who button.ghost{padding:7px 12px}
+  .who .in{color:var(--accent);font-weight:700}
+  #whomsg{flex-basis:100%;text-align:right}
+  .scoreline input::placeholder{font-size:12px;font-weight:500}
+  #whomsg:empty{display:none}
+  .prog{font-size:13px;color:var(--mut);margin:0 4px 4px}
+  .rs-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .rs-head .mt{font-weight:650;font-size:15px}
+  .rs-head .sc{font-size:17px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .rs-meta{color:var(--mut);font-size:12px;margin-top:2px}
+  .mine{font-size:13px;margin-top:6px}
+  details.pts{margin-top:8px;border-top:1px solid var(--line)}
+  details.pts summary{cursor:pointer;color:var(--accent);font-size:13px;font-weight:600;padding:10px 0 2px}
+  .pr{display:grid;grid-template-columns:74px 62px 1fr 34px;gap:8px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line);font-size:13.5px}
+  .pr:last-child{border-bottom:none}
+  .pr.me{background:rgba(61,220,132,.07)}
+  .pr .nm{font-weight:650;overflow:hidden;text-overflow:ellipsis}
+  .pr .pk{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pr .off{display:block;color:var(--mut);font-size:11px}
+  .pr .tot{text-align:right;font-weight:750;font-size:15px;font-variant-numeric:tabular-nums}
+  .chips{display:flex;flex-wrap:wrap;gap:4px}
+  .chip{background:var(--chip);color:var(--ink);border-radius:6px;padding:2px 7px;font-size:11.5px;white-space:nowrap}
+  .chip.zero{color:var(--mut)} .chip.neg{color:var(--bad)}
+  .worm{position:relative}
+  .worm svg{display:block;width:100%;touch-action:pan-y}
+  .worm svg text{fill:var(--mut);font-size:11px;font-family:inherit}
+  .worm svg text.end{fill:var(--ink);font-size:12px;font-weight:650}
+  .keys{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .keys button{display:flex;align-items:center;gap:6px;background:transparent;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:6px 11px;font-size:12.5px;cursor:pointer}
+  .keys button.on{color:var(--ink);background:var(--panel2)}
+  .keys i{width:12px;height:3px;border-radius:2px;background:#5b6b7a}
+  .tip{position:absolute;top:4px;pointer-events:none;background:#0f1419;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:12px;width:178px;z-index:2}
+  .tip .h{color:var(--mut);margin-bottom:4px}
+  .tip .r{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+  .tip .r i{width:10px;height:3px;border-radius:2px;background:#5b6b7a}
+  .tip .r b{margin-left:auto}
+  @media(max-width:480px){#whomsg{text-align:left}.pr{grid-template-columns:62px 54px 1fr 28px;gap:6px}.tabs button{padding:8px 13px}}
 </style>
 </head>
 <body>
@@ -79,27 +118,34 @@
       <div class="sub">United Rugby Championship 2026/27</div>
     </div>
     <div class="who">
-      <span>You are</span>
-      <select id="mesel"><option value="">Pick your name…</option></select>
-      <input id="pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN" autocomplete="off">
+      <span id="who-out" class="who">
+        <select id="mesel" aria-label="Your name"><option value="">Pick your name…</option></select>
+        <input id="pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN" aria-label="PIN" autocomplete="off">
+        <button id="signin" class="primary">Sign in</button>
+      </span>
+      <span id="who-in" class="who hide"><span class="in" id="whoname"></span><button id="switch" class="ghost">Switch</button></span>
+      <button id="sharebtn" class="ghost">Copy link</button>
+      <span id="whomsg" class="msg" role="status"></span>
     </div>
   </header>
 
   <div class="tabs">
     <button data-tab="predict" class="on">Predictions</button>
-    <button data-tab="leaderboard">Leaderboard</button>
+    <button data-tab="results">Results</button>
+    <button data-tab="leaderboard">Table</button>
     <button data-tab="admin" id="admintab">Admin</button>
   </div>
 
   <div id="statusbanner" class="banner hide"></div>
 
   <section id="tab-predict"><div id="predict-body"><div class="loading">Connecting…</div></div></section>
+  <section id="tab-results" class="hide"><div id="res-body"></div></section>
   <section id="tab-leaderboard" class="hide"><div id="lb-body"></div></section>
   <section id="tab-admin" class="hide"><div id="admin-body"></div></section>
 
   <div class="note">
     <strong>Scoring</strong> — Correct winner: 2. Closest scoreline in a match: +2 (shared on a tie). Within 5 of the
-    actual scoreline, both teams combined: +2; within 10: +1. Lone Ranger (only one right): +2. Anti Lone Ranger
+    actual scoreline, both teams combined: +2; within 10: +1. Perfect score: 10 in place of those. Lone Ranger (only one right): +2. Anti Lone Ranger
     (only one wrong): −1. Grand Slam Weekend (every game in a round correct): +2. Rock Solid (season end): +2 to the
     highest correct-call percentage, a tie going to prediction wins.
   </div>
@@ -139,7 +185,11 @@ let adminPin = localStorage.getItem('ibc_adminpin') || '';
 let isAdminBound=false;
 let fixtures=[], players=[], results={}, preds={}, localDraft={};
 let tab='predict';
-let curRound=null; // selected round (string); null = auto-pick the current one
+let curRound={predict:null,results:null,admin:null}; // selected round per tab; null = auto
+let signedIn=false;          // this device holds the name (PIN accepted)
+let saveState={};            // per pick: {txt,cls}, survives re-renders
+const openGames=new Set();   // results cards with the points breakdown open
+let worm=null;               // highlighted players on the worm: 4 colour slots, null = default
 
 // seed data used by the Admin "Load URC season" button only
 // URC 2026/27 regular season: 144 fixtures, 18 rounds. extId = TheSportsDB event id (league 4446);
@@ -312,120 +362,182 @@ function isLocked(fx){
   const ko=new Date(fx.ko).getTime();return Number.isFinite(ko)&&Date.now()>=ko;
 }
 
-// ---------- scoring engine (validated against the workbook) ----------
-function scoreFixture(fx){
-  const res=results[fx.id]; const out={};
-  if(!res||res.home==null||res.away==null)return out;
-  const aw=Math.sign(res.home-res.away);
-  const ps=players.map(p=>{const pr=preds[fx.id+'__'+p.name];
-    if(!pr||pr.home==null)return {name:p.name,has:false};
-    return {name:p.name,has:true,home:pr.home,away:pr.away,correct:Math.sign(pr.home-pr.away)===aw};});
-  const made=ps.filter(p=>p.has), correct=made.filter(p=>p.correct), wrong=made.filter(p=>!p.correct);
-  const errs=correct.map(p=>Math.abs(p.home-res.home)+Math.abs(p.away-res.away));
-  const minErr=errs.length?Math.min(...errs):null;
+// ---------- scoring engine (point values from the workbook's scoring table) ----------
+// scoreDetail returns, per player who picked, the pick, the total and the items that make it up.
+const hasRes=fx=>!!(results[fx.id]&&results[fx.id].home!=null&&results[fx.id].away!=null);
+function scoreDetail(fx){
+  const out={}; if(!hasRes(fx))return out;
+  const res=results[fx.id],aw=Math.sign(res.home-res.away);
+  const made=players.map(p=>({name:p.name,pr:preds[fx.id+'__'+p.name]})).filter(x=>x.pr&&x.pr.home!=null&&x.pr.away!=null)
+    .map(x=>({name:x.name,home:x.pr.home,away:x.pr.away,correct:Math.sign(x.pr.home-x.pr.away)===aw,
+      err:Math.abs(x.pr.home-res.home)+Math.abs(x.pr.away-res.away)}));
+  const right=made.filter(p=>p.correct),minErr=Math.min(...right.map(p=>p.err));
+  const loneRight=right.length===1&&made.length>=2,loneWrong=made.length-right.length===1&&made.length>=2;
   made.forEach(p=>{
-    if(!p.correct){out[p.name]=(wrong.length===1&&made.length>=2)?-1:0;return;}
-    if(p.home===res.home&&p.away===res.away){out[p.name]=5+((correct.length===1&&made.length>=2)?2:0);return;}
-    let pts=2;const e=Math.abs(p.home-res.home)+Math.abs(p.away-res.away);
-    if(e<=5)pts+=2;else if(e<=10)pts+=1;
-    if(e===minErr)pts+=2;
-    if(correct.length===1&&made.length>=2)pts+=2;
-    out[p.name]=pts;});
+    const items=[],closest=p.correct&&p.err===minErr;
+    if(!p.correct)items.push(loneWrong?['Only one wrong',-1]:['Wrong winner',0]);
+    else{
+      if(p.err===0)items.push(['Perfect score',10]);
+      else{
+        items.push(['Right winner',2]);
+        if(p.err<=5)items.push(['Within 5',2]);else if(p.err<=10)items.push(['Within 10',1]);
+        if(closest)items.push(['Closest',2]);
+      }
+      if(loneRight)items.push(['Lone Ranger',2]);
+    }
+    out[p.name]={...p,closest,items,pts:items.reduce((t,i)=>t+i[1],0)};
+  });
   return out;
 }
-function leaderboard(){
-  const finals={},gsC={},finC={},finP={},finW={};
-  players.forEach(p=>{finals[p.name]=0;gsC[p.name]={};finC[p.name]=0;finP[p.name]=0;finW[p.name]=0;});
-  const rnd={}; // per round: {n:games, played:games with a result}
-  fixtures.forEach(fx=>{
-    const res=results[fx.id],hasRes=res&&res.home!=null;
-    const rk=String(fx.round||'');rnd[rk]=rnd[rk]||{n:0,played:0};rnd[rk].n++;if(hasRes)rnd[rk].played++;
-    const s=scoreFixture(fx),aw=hasRes?Math.sign(res.home-res.away):null;
-    players.forEach(p=>{
-      if(s[p.name]!=null)finals[p.name]+=s[p.name];
-      const pr=preds[fx.id+'__'+p.name];
-      if(pr&&pr.home!=null){finP[p.name]++;
-        if(hasRes){if(Math.sign(pr.home-pr.away)===aw){gsC[p.name][rk]=(gsC[p.name][rk]||0)+1;finC[p.name]++;}
-          if(s[p.name]!=null&&s[p.name]>2)finW[p.name]++;}}
-    });
+// Players who called every game of a complete round (3+ games) correctly.
+function grandSlam(r){
+  const fs=fixtures.filter(f=>String(f.round||'')===r);
+  if(fs.length<3||!fs.every(hasRes))return [];
+  const ds=fs.map(scoreDetail);
+  return players.map(p=>p.name).filter(n=>ds.every(d=>d[n]&&d[n].correct));
+}
+// Walks the finished games in kickoff order. Table and worm both come from here, so they always agree.
+function season(){
+  const games=fixtures.filter(hasRes).sort((a,b)=>String(a.ko).localeCompare(String(b.ko))||(a.order||0)-(b.order||0));
+  const st={};players.forEach(p=>st[p.name]={name:p.name,carry:p.carryIn||0,total:p.carryIn||0,made:p.seasonPreds||0,
+    correct:p.seasonCorrect||0,wins:p.seasonWins||0,wins5:0,line:[p.carryIn||0],byRound:{}});
+  const all=Object.values(st),lastOf={};games.forEach((g,i)=>lastOf[String(g.round||'')]=i);
+  const add=(x,r,v)=>{x.total+=v;x.byRound[r]=(x.byRound[r]||0)+v;};
+  const allIn=fixtures.length>0&&games.length===fixtures.length;
+  let rock={awarded:allIn,names:[],pct:0};
+  games.forEach((g,i)=>{
+    const r=String(g.round||''),d=scoreDetail(g);
+    all.forEach(x=>{const q=d[x.name];if(!q)return;add(x,r,q.pts);x.made++;
+      if(q.correct)x.correct++;if(q.closest){x.wins++;if(q.err<=5)x.wins5++;}});
+    if(lastOf[r]===i)grandSlam(r).forEach(n=>add(st[n],r,2));
+    if(i===games.length-1){ // Rock Solid: best correct-call %, then prediction wins
+      const pc=x=>x.made?x.correct/x.made:0,mx=Math.max(...all.map(pc));
+      let c=mx>0?all.filter(x=>Math.abs(pc(x)-mx)<1e-9):[];const mw=Math.max(...c.map(x=>x.wins));c=c.filter(x=>x.wins===mw);
+      rock={awarded:allIn,names:c.map(x=>x.name),pct:mx};
+      if(allIn)c.forEach(x=>add(x,r,2));
+    }
+    all.forEach(x=>x.line.push(x.total));
   });
-  const allIn=fixtures.length>0&&fixtures.every(fx=>results[fx.id]&&results[fx.id].home!=null);
-  // Grand Slam Weekend, per round: every game in a round of 3+ has a result and the player got them all right
-  Object.keys(rnd).forEach(rk=>{const r=rnd[rk];
-    if(r.n>=3&&r.played===r.n)players.forEach(p=>{if((gsC[p.name][rk]||0)===r.n)finals[p.name]+=2;});});
-  const stat=players.map(p=>{const corr=(p.seasonCorrect||0)+finC[p.name];const tot=(p.seasonPreds||0)+finP[p.name];
-    return {name:p.name,pct:tot?corr/tot:0,wins:(p.seasonWins||0)+finW[p.name]};});
-  const maxPct=stat.length?Math.max(...stat.map(x=>x.pct)):0;
-  let cands=stat.filter(x=>Math.abs(x.pct-maxPct)<1e-9);
-  if(cands.length>1){const mw=Math.max(...cands.map(c=>c.wins));cands=cands.filter(c=>c.wins===mw);}
-  const rock={awarded:allIn,names:cands.map(c=>c.name),pct:maxPct};
-  if(allIn)cands.forEach(c=>{finals[c.name]+=2;});
-  const rows=players.map(p=>({name:p.name,carry:p.carryIn||0,fin:finals[p.name],total:(p.carryIn||0)+finals[p.name]}));
-  const byCarry=[...rows].sort((a,b)=>b.carry-a.carry);const prior={};byCarry.forEach((r,i)=>prior[r.name]=i+1);
-  rows.sort((a,b)=>b.total-a.total||b.fin-a.fin||a.name.localeCompare(b.name));
-  rows.forEach((r,i)=>{r.rank=i+1;r.delta=prior[r.name]-r.rank;});
+  return {games,all,rock,lastRound:games.length?String(games[games.length-1].round||''):null};
+}
+function leaderboard(){
+  const {all,rock,lastRound}=season();
+  const cmp=(a,b)=>b.total-a.total||b.correct-a.correct||b.wins-a.wins||b.wins5-a.wins5||a.name.localeCompare(b.name);
+  // movement = change in position caused by the latest round
+  const before=all.map(x=>({n:x.name,t:x.total-(x.byRound[lastRound]||0)}));
+  const pos=(list,v)=>1+list.filter(t=>t>v).length;
+  const rows=[...all].sort(cmp);
+  rows.forEach((x,i)=>{x.rank=i+1;x.fin=x.total-x.carry;
+    x.delta=pos(before.map(b=>b.t),before.find(b=>b.n===x.name).t)-pos(all.map(b=>b.total),x.total);});
   return {rows,rock};
 }
 
 // ---------- identity: bind name+PIN to this anonymous session ----------
-async function bind(name,pin){
+const within=(pr,ms)=>Promise.race([pr,new Promise((_,no)=>setTimeout(()=>no({code:'timeout'}),ms))]);
+async function claim(name,pin){ // 'ok' | 'bad' (wrong PIN) | 'offline'
+  if(!uid)return 'offline';
   const h=await pinHashFor(name,pin);
-  try{ await setDoc(doc(db,'secrets',name),{pinHash:h,uid:uid}); return true; }
-  catch(e){ return false; } // wrong PIN (update denied) or offline
+  try{ await within(setDoc(doc(db,'secrets',name),{pinHash:h,uid:uid}),10000); return 'ok'; }
+  catch(e){ return e&&e.code==='permission-denied'?'bad':'offline'; }
+}
+const bind=async(name,pin)=>(await claim(name,pin))==='ok';
+const hasPicks=name=>Object.keys(preds).some(k=>k.endsWith('__'+name));
+function whoMsg(t,c){const m=document.getElementById('whomsg');m.textContent=t||'';m.className='msg '+(c||'');}
+function showWho(){
+  document.getElementById('who-out').classList.toggle('hide',signedIn);
+  document.getElementById('who-in').classList.toggle('hide',!signedIn);
+  document.getElementById('whoname').textContent='✓ Signed in as '+meId;
+}
+async function signIn(){
+  const pinEl=document.getElementById('pin'),btn=document.getElementById('signin');
+  const name=document.getElementById('mesel').value,pin=pinEl.value.trim();
+  if(!name)return whoMsg('Pick your name first.','bad');
+  if(!pin)return whoMsg('Enter your PIN.','bad');
+  btn.disabled=true;whoMsg('Checking PIN…');
+  const r=await claim(name,pin);btn.disabled=false;
+  if(r==='ok'){
+    meId=name;myPin=pin;signedIn=true;
+    localStorage.setItem('ibc_me',name);localStorage.setItem('ibc_pin',pin);localStorage.setItem('ibc_ok',name);
+    whoMsg(hasPicks(name)?'PIN accepted. You can make your picks.':'PIN accepted. If this is your first time, that is now your PIN, so remember it.','ok');
+  }else if(r==='bad'){pinEl.value='';pinEl.focus();whoMsg('Wrong PIN for '+name+'. Try again, or ask the organiser to reset it.','bad');}
+  else whoMsg('Could not check the PIN. Check your connection and try again.','bad');
+  showWho();render();
+}
+async function autoSignIn(){ // returning device: quietly re-check the remembered PIN
+  if(!meId||!myPin||localStorage.getItem('ibc_ok')!==meId)return;
+  const r=await claim(meId,myPin);
+  if(r==='ok'){signedIn=true;whoMsg('');}
+  else whoMsg(r==='bad'?'Your saved PIN was not accepted. Please sign in again.':'Could not check your PIN. Check your connection, then sign in.','bad');
+  showWho();render();
 }
 
 // ---------- writes ----------
-async function savePick(fx,hi,ai,btn,msg){
-  const h=num(hi.value),a=num(ai.value);
-  if(h==null||a==null){msg.textContent='Enter both scores.';msg.className='msg bad';return;}
-  if(!meId){msg.textContent='Pick your name first.';msg.className='msg bad';return;}
-  if(!myPin){msg.textContent='Enter your PIN (top right).';msg.className='msg bad';return;}
-  btn.disabled=true;msg.textContent='Saving…';msg.className='msg';
-  const write=()=>setDoc(doc(db,'predictions',fx.id+'__'+meId),
-    {player:meId,fixtureId:fx.id,home:h,away:a,ts:Date.now()});
-  try{ await bind(meId,myPin); await write(); msg.textContent='Saved ✓';msg.className='msg ok'; }
-  catch(e){
-    const ok=await bind(meId,myPin);
-    if(!ok){msg.textContent='That PIN does not match this name.';msg.className='msg bad';btn.disabled=false;return;}
-    try{ await write(); msg.textContent='Saved ✓';msg.className='msg ok'; }
-    catch(e2){ msg.textContent='Could not save. Check your PIN.';msg.className='msg bad';btn.disabled=false; }
+async function savePick(fx){
+  const k=fx.id+'__'+meId,d=localDraft[k]||{};
+  const say=(txt,cls)=>{saveState[k]={txt,cls};const m=document.getElementById('msg_'+fx.id);if(m){m.textContent=txt;m.className='msg '+cls;}};
+  if(d.home==null||d.away==null)return say('Enter both scores.','bad');
+  if(isLocked(fx))return say('This game has kicked off.','bad');
+  const btn=document.getElementById('save_'+fx.id);if(btn)btn.disabled=true;
+  say('Saving…','');
+  const write=()=>within(setDoc(doc(db,'predictions',k),{player:meId,fixtureId:fx.id,home:d.home,away:d.away,ts:Date.now()}),10000);
+  let err=null;
+  try{ await write(); }
+  catch(e){ err=e;
+    if(e&&e.code==='permission-denied'){ // signed in elsewhere since: take the name back, then retry
+      const r=await claim(meId,myPin);
+      if(r==='ok'){try{await write();err=null;}catch(e2){err=e2;}}
+      else if(r==='bad'){signedIn=false;showWho();whoMsg('Please sign in again.','bad');}
+    }
   }
+  if(!err){const cur=localDraft[k];if(cur&&cur.home===d.home&&cur.away===d.away)delete localDraft[k];say('Saved ✓','ok');}
+  else say(err.code==='timeout'?'Not confirmed yet. Check your connection and try again.':'Not saved. Please try again.','bad');
+  renderPredict();
 }
 
 // ---------- rounds ----------
 function roundList(){ // distinct round labels, in numeric order
   return [...new Set(fixtures.map(f=>String(f.round||'')))].sort((a,b)=>(parseFloat(a)||0)-(parseFloat(b)||0)||a.localeCompare(b));
 }
-function roundFixtures(r){return fixtures.filter(f=>String(f.round||'')===r).sort((a,b)=>String(a.ko).localeCompare(String(b.ko))||(a.order||0)-(b.order||0));}
-function roundDone(r){return roundFixtures(r).every(f=>results[f.id]&&results[f.id].home!=null);}
-function pickRound(){ // the selected round, else the first round not fully played, else the last
-  const rs=roundList();if(!rs.length)return null;
-  if(curRound!==null&&rs.includes(curRound))return curRound;
-  return rs.find(r=>!roundDone(r))||rs[rs.length-1];
+function roundFixtures(r){return inRound(fixtures,r);}
+const byKo=(a,b)=>String(a.ko).localeCompare(String(b.ko))||(a.order||0)-(b.order||0);
+const inRound=(fs,r)=>fs.filter(f=>String(f.round||'')===r).sort(byKo);
+const openFx=()=>fixtures.filter(f=>!isLocked(f)).sort(byKo);
+const playedFx=()=>fixtures.filter(isLocked).sort(byKo);
+const roundsOf=fs=>roundList().filter(r=>fs.some(f=>String(f.round||'')===r));
+function pickRound(t,rs,auto){const c=curRound[t];return c!==null&&rs.includes(c)?c:auto;}
+function roundLabel(r,fs){
+  const g=inRound(fs,r),day=k=>new Date(k).toLocaleDateString(undefined,{day:'numeric',month:'short'}),a=day(g[0].ko),b=day(g[g.length-1].ko);
+  return 'Round '+r+'  ·  '+a+(a!==b?' to '+b:'');
 }
-function roundLabel(r){
-  const fs=roundFixtures(r);if(!fs.length)return 'Round '+r;
-  const k=fs.map(f=>f.ko).sort();
-  return 'Round '+r+'  ·  '+localDay(k[0])+(localDay(k[k.length-1])!==localDay(k[0])?' – '+localDay(k[k.length-1]):'')+(roundDone(r)?'  ✓':'');
-}
-function roundNav(r,onChange){
-  const rs=roundList(),i=rs.indexOf(r),nav=el('div','rnav');
+// Round menu. fs = the games this tab is about; auto = the round it opens on.
+function roundNav(t,r,rs,fs,auto,autoLabel,onChange){
+  const i=rs.indexOf(r),nav=el('div','rnav');
   const prev=el('button',null,'‹'),next=el('button',null,'›'),sel=el('select');
-  prev.title='Previous round';next.title='Next round';prev.disabled=i<=0;next.disabled=i>=rs.length-1;
-  rs.forEach(x=>{const o=new Option(roundLabel(x),x);sel.appendChild(o);});sel.value=r;
-  const go=x=>{curRound=x;onChange();};
+  prev.title='Previous round';next.title='Next round';sel.setAttribute('aria-label','Round');prev.disabled=i<=0;next.disabled=i>=rs.length-1;
+  rs.forEach(x=>sel.appendChild(new Option(roundLabel(x,fs),x)));sel.value=r;
+  const go=x=>{curRound[t]=x;onChange();};
   prev.addEventListener('click',()=>go(rs[i-1]));next.addEventListener('click',()=>go(rs[i+1]));
   sel.addEventListener('change',()=>go(sel.value));
-  nav.appendChild(prev);nav.appendChild(sel);nav.appendChild(next);return nav;
+  nav.append(prev,sel,next);
+  if(r!==auto){const b=el('button','next',autoLabel);b.addEventListener('click',()=>go(null));nav.appendChild(b);}
+  return nav;
 }
 
 // ---------- rendering ----------
 function renderPredict(){
+  const focus=document.activeElement&&document.activeElement.id;
   const body=document.getElementById('predict-body');body.innerHTML='';
-  if(!fixtures.length){body.appendChild(el('div','loading','Waiting for fixtures. If this is a new project, open Admin and load the URC season.'));return;}
-  const rnd=pickRound(),rfx=roundFixtures(rnd);
-  if(!meId){const c=el('div','card');c.appendChild(el('div','msg','Pick your name and enter your PIN (top right) to make predictions. First time with a name sets its PIN.'));body.appendChild(c);}
-  body.appendChild(roundNav(rnd,renderPredict));
+  if(!fixtures.length){body.appendChild(el('div','loading','Loading fixtures…'));return;}
+  const open=openFx();
+  if(!open.length){body.appendChild(el('div','loading','No games left to predict. See the Results and Table tabs.'));return;}
+  if(!signedIn){const c=el('div','card');c.appendChild(el('div','msg','Pick your name, enter your PIN and press Sign in to make predictions. The first time you use a name, the PIN you enter becomes yours.'));body.appendChild(c);}
+  const rs=roundsOf(open),auto=String(open[0].round||''),rnd=pickRound('predict',rs,auto),rfx=inRound(open,rnd);
+  body.appendChild(roundNav('predict',rnd,rs,open,auto,'Next up',renderPredict));
+  if(signedIn){const n=rfx.filter(f=>preds[f.id+'__'+meId]).length;
+    body.appendChild(el('div','prog',n===rfx.length?'All '+n+' picks are in ✓':n+' of '+rfx.length+' picks in'));}
+  const gone=fixtures.filter(f=>String(f.round||'')===rnd).length-rfx.length;
+  if(gone){const g=el('div','prog',gone+' game'+(gone===1?' has':'s have')+' already kicked off in this round. ');
+    const a=el('a',null,'See results');a.href='#';a.addEventListener('click',e=>{e.preventDefault();curRound.results=rnd;setTab('results');});g.appendChild(a);body.appendChild(g);}
   const tzc=el('div','champ');tzc.style.margin='0 4px 6px';
   const ab=tzAbbr(new Date(rfx[0].ko));
   tzc.textContent='Kickoff times in your local time'+(ab?' ('+ab+')':'')+', London in brackets. Picks lock at kickoff.';
@@ -437,24 +549,113 @@ function renderPredict(){
     teams.appendChild(el('div','mt',fx.home+'  v  '+fx.away));
     teams.appendChild(el('div','meta',koLine(fx.ko,fx.venue)));
     row.appendChild(teams);
-    const locked=isLocked(fx),res=results[fx.id],done=res&&res.home!=null;
-    row.appendChild(el('span','pill '+(done?'done':locked?'lock':'open'),done?'Result in':locked?'Locked':'Open'));
-    const sl=el('div','scoreline'),k=fx.id+'__'+meId,cur=localDraft[k]||preds[k]||{};
-    const hi=el('input');hi.type='number';hi.min='0';hi.placeholder=fx.home.slice(0,3).toUpperCase();hi.value=cur.home!=null?cur.home:'';
-    const ai=el('input');ai.type='number';ai.min='0';ai.placeholder=fx.away.slice(0,3).toUpperCase();ai.value=cur.away!=null?cur.away:'';
-    [hi,ai].forEach(inp=>{inp.disabled=locked||!meId;inp.addEventListener('input',()=>{localDraft[k]={home:num(hi.value),away:num(ai.value)};const b=document.getElementById('save_'+fx.id);if(b)b.disabled=false;});});
-    sl.appendChild(hi);sl.appendChild(el('span','vs','–'));sl.appendChild(ai);
-    row.insertBefore(sl,row.lastChild);card.appendChild(row);
-    if(done){const r=el('div','matchpts');const sc=scoreFixture(fx);
-      r.textContent='Result: '+fx.home+' '+res.home+'–'+res.away+' '+fx.away+(meId&&sc[meId]!=null?('   ·   you scored '+sc[meId]+' pt'+(Math.abs(sc[meId])===1?'':'s')):'');
-      card.appendChild(r);}
-    else if(meId&&!locked){const bar=el('div','savebar');
-      const btn=el('button','primary','Save pick');btn.id='save_'+fx.id;btn.disabled=true;
-      const m=el('span','msg');m.id='msg_'+fx.id;
-      btn.addEventListener('click',()=>savePick(fx,hi,ai,btn,m));
-      bar.appendChild(btn);bar.appendChild(m);card.appendChild(bar);}
+    const k=fx.id+'__'+meId,saved=signedIn?preds[k]:null,cur=(signedIn&&localDraft[k])||saved||{};
+    const sl=el('div','scoreline');
+    const box=(side,team)=>{const i=el('input');i.type='number';i.min='0';i.id='in_'+side+'_'+fx.id;i.setAttribute('aria-label',team+' score');
+      i.placeholder=team.replace(/^The /,'').slice(0,3).toUpperCase();i.value=cur[side]!=null?cur[side]:'';i.disabled=!signedIn;return i;};
+    const hi=box('home',fx.home),ai=box('away',fx.away);
+    sl.append(hi,el('span','vs','–'),ai);row.appendChild(sl);card.appendChild(row);
+    if(signedIn){
+      const bar=el('div','savebar'),btn=el('button','primary','Save pick'),m=el('span','msg');btn.id='save_'+fx.id;m.id='msg_'+fx.id;
+      const paint=()=>{const d=localDraft[k],busy=(saveState[k]||{}).txt==='Saving…';
+        btn.disabled=!d||busy;const st=saveState[k]||(saved&&!d?{txt:'Your pick is in ✓',cls:'ok'}:d?{txt:'Not saved yet',cls:''}:{txt:'',cls:''});
+        m.textContent=st.txt;m.className='msg '+st.cls;};
+      [hi,ai].forEach(i=>i.addEventListener('input',()=>{localDraft[k]={home:num(hi.value),away:num(ai.value)};delete saveState[k];paint();}));
+      btn.addEventListener('click',()=>savePick(fx));
+      paint();bar.append(btn,m);card.appendChild(bar);
+    }
     body.appendChild(card);
   });
+  if(focus&&(focus.startsWith('in_')||focus.startsWith('save_'))){const f=document.getElementById(focus);if(f)f.focus();}
+}
+
+const signed=v=>(v>0?'+':v<0?'−':'')+Math.abs(v);
+function gameCard(fx){
+  const card=el('div','card'),head=el('div','rs-head'),done=hasRes(fx),res=results[fx.id];
+  head.appendChild(el('div','mt',fx.home+'  v  '+fx.away));
+  head.appendChild(el('div','sc',done?res.home+' – '+res.away:'Awaiting result'));
+  card.appendChild(head);card.appendChild(el('div','rs-meta',localDay(fx.ko)+'  ·  '+fx.venue));
+  const d=scoreDetail(fx);
+  const picks=players.map(p=>({name:p.name,pr:preds[fx.id+'__'+p.name],q:d[p.name]})).filter(x=>x.pr&&x.pr.home!=null)
+    .sort((a,b)=>(b.q?b.q.pts:0)-(a.q?a.q.pts:0)||(a.q&&b.q?a.q.err-b.q.err:0)||a.name.localeCompare(b.name));
+  if(!picks.length){card.appendChild(el('div','mine msg','Nobody picked this game.'));return card;}
+  const me=signedIn&&picks.find(x=>x.name===meId);
+  if(me)card.appendChild(el('div','mine','You picked '+me.pr.home+'–'+me.pr.away+(me.q?', '+me.q.pts+' point'+(Math.abs(me.q.pts)===1?'':'s'):'')));
+  const det=el('details','pts');det.open=openGames.has(fx.id);
+  det.addEventListener('toggle',()=>{det.open?openGames.add(fx.id):openGames.delete(fx.id);});
+  det.appendChild(el('summary',null,done?'How the points were awarded':"Everyone's picks"));
+  picks.forEach(x=>{
+    const r=el('div','pr'+(signedIn&&x.name===meId?' me':''));r.appendChild(el('div','nm',x.name));
+    const pk=el('div','pk',x.pr.home+'–'+x.pr.away);if(x.q&&x.q.correct)pk.appendChild(el('span','off','off by '+x.q.err));r.appendChild(pk);
+    const ch=el('div','chips');if(x.q)x.q.items.forEach(([t,v])=>ch.appendChild(el('span','chip'+(v<0?' neg':v===0?' zero':''),t+' '+signed(v))));
+    r.appendChild(ch);r.appendChild(el('div','tot',x.q?String(x.q.pts).replace('-','−'):''));det.appendChild(r);
+  });
+  const none=players.filter(p=>!picks.some(x=>x.name===p.name)).map(p=>p.name);
+  if(none.length)det.appendChild(el('div','champ','No pick: '+none.join(', ')));
+  card.appendChild(det);return card;
+}
+function renderResults(){
+  const body=document.getElementById('res-body');body.innerHTML='';
+  const played=playedFx();
+  if(!played.length){body.appendChild(el('div','loading',fixtures.length?'No games played yet.':'Loading results…'));return;}
+  const w=wormCard();if(w)body.appendChild(w.card);
+  const rs=roundsOf(played),auto=String(played[played.length-1].round||''),r=pickRound('results',rs,auto);
+  body.appendChild(roundNav('results',r,rs,played,auto,'Latest',renderResults));
+  const gs=grandSlam(r);
+  if(gs.length){const c=el('div','card');c.appendChild(el('div','mine','Grand Slam Weekend, every game right: '+gs.map(n=>n+' +2').join(', ')));body.appendChild(c);}
+  inRound(played,r).reverse().forEach(fx=>body.appendChild(gameCard(fx)));
+  if(w)w.draw();
+}
+
+// ---------- worm: running total per player, game by game ----------
+const WORM=['#3987e5','#d95926','#199e70','#c98500'];
+function wormCard(){
+  const S=season();
+  const first=S.games.findIndex(g=>players.some(p=>preds[g.id+'__'+p.name]));
+  if(first<0)return null; // nothing predicted yet
+  const games=S.games.slice(first),lines=S.all.map(x=>({name:x.name,v:x.line.slice(first),total:x.total}));
+  const ranked=[...lines].sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name));
+  if(!worm){worm=[];if(signedIn)worm.push(meId);ranked.forEach(x=>{if(worm.length<3&&!worm.includes(x.name))worm.push(x.name);});while(worm.length<4)worm.push(null);}
+  const colour=n=>{const i=worm.indexOf(n);return i<0?null:WORM[i];};
+  const card=el('div','card');card.appendChild(el('div','mt','Season worm'));
+  card.appendChild(el('div','rs-meta','Running total after each game. Tap a name to highlight up to four players.'));
+  const box=el('div','worm'),keys=el('div','keys');card.append(box,keys);
+  ranked.forEach(x=>{const c=colour(x.name),b=el('button',c?'on':''),i=el('i');if(c)i.style.background=c;
+    b.setAttribute('aria-pressed',c?'true':'false');b.append(i,document.createTextNode(x.name+' '+x.total));
+    b.addEventListener('click',()=>{const at=worm.indexOf(x.name);
+      if(at>=0)worm[at]=null;else{let s=worm.indexOf(null);if(s<0)s=3;worm[s]=x.name;}renderResults();});
+    keys.appendChild(b);});
+  const NS='http://www.w3.org/2000/svg',mk=(t,a,p,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x!=null)e.textContent=x;p.appendChild(e);return e;};
+  function draw(){
+    const W=Math.max(280,box.clientWidth),H=250,L=30,R=64,T=12,B=26,n=games.length;
+    const vals=lines.flatMap(l=>l.v);let lo=Math.min(0,...vals),hi=Math.max(5,...vals);
+    const step=[1,2,5,10,20,25,50,100,200].find(s=>(hi-lo)/s<=5)||500;lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step;
+    const X=i=>L+(W-L-R)*i/n,Y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
+    const svg=mk('svg',{viewBox:`0 0 ${W} ${H}`,height:H,role:'img','aria-label':'Running points total per player. Current totals: '+ranked.map(x=>x.name+' '+x.total).join(', ')},box);
+    for(let v=lo;v<=hi;v+=step){mk('line',{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:'#2b3947','stroke-width':1},svg);mk('text',{x:L-6,y:Y(v)+4,'text-anchor':'end'},svg,v);}
+    let lastX=-99,prevR=null;games.forEach((g,i)=>{const r=String(g.round||'');if(r!==prevR){const x=X(i);if(x-lastX>=30){mk('text',{x,y:H-8},svg,'R'+r);lastX=x;}prevR=r;}});
+    const path=l=>l.v.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('');
+    lines.filter(l=>!colour(l.name)).forEach(l=>mk('path',{d:path(l),fill:'none',stroke:'#5b6b7a','stroke-width':1.25,'stroke-linejoin':'round'},svg));
+    const hot=lines.filter(l=>colour(l.name)).sort((a,b)=>b.total-a.total);
+    [...hot].reverse().forEach(l=>{mk('path',{d:path(l),fill:'none',stroke:colour(l.name),'stroke-width':2.5,'stroke-linejoin':'round','stroke-linecap':'round'},svg);
+      mk('circle',{cx:X(n),cy:Y(l.total),r:4,fill:colour(l.name),stroke:'#172029','stroke-width':2},svg);});
+    // end labels, nudged apart so they never overlap
+    const ys=hot.map(l=>Y(l.total));for(let i=1;i<ys.length;i++)ys[i]=Math.max(ys[i],ys[i-1]+14);
+    const over=ys.length?ys[ys.length-1]-(H-B):0;if(over>0){ys[ys.length-1]-=over;for(let i=ys.length-2;i>=0;i--)ys[i]=Math.min(ys[i],ys[i+1]-14);}
+    hot.forEach((l,i)=>mk('text',{x:X(n)+9,y:ys[i]+4,class:'end'},svg,l.name.length>7?l.name.slice(0,6)+'…':l.name));
+    const cross=mk('line',{y1:T,y2:H-B,stroke:'#93a4b3','stroke-width':1,visibility:'hidden'},svg);
+    const tip=el('div','tip hide');box.appendChild(tip);
+    const move=e=>{const b=svg.getBoundingClientRect(),px=(e.clientX-b.left)*W/b.width;
+      const i=Math.max(1,Math.min(n,Math.round((px-L)/(W-L-R)*n))),g=games[i-1],x=X(i);
+      cross.setAttribute('x1',x);cross.setAttribute('x2',x);cross.setAttribute('visibility','visible');
+      tip.innerHTML='';tip.appendChild(el('div','h','R'+g.round+': '+g.home+' '+results[g.id].home+'–'+results[g.id].away+' '+g.away));
+      [...lines].sort((a,b)=>b.v[i]-a.v[i]||a.name.localeCompare(b.name)).forEach(l=>{const r=el('div','r'),k=el('i'),up=l.v[i]-l.v[i-1];if(colour(l.name))k.style.background=colour(l.name);
+        r.append(k,document.createTextNode(l.name+(up?' ('+signed(up)+')':'')),el('b',null,l.v[i]));tip.appendChild(r);});
+      tip.classList.remove('hide');tip.style.left=Math.max(0,Math.min(W-178,x>W/2?x-190:x+12))+'px';};
+    const off=()=>{tip.classList.add('hide');cross.setAttribute('visibility','hidden');};
+    svg.addEventListener('pointermove',move);svg.addEventListener('pointerdown',move);svg.addEventListener('pointerleave',off);
+  }
+  return {card,draw};
 }
 function renderLeaderboard(){
   const body=document.getElementById('lb-body');body.innerHTML='';
@@ -464,7 +665,7 @@ function renderLeaderboard(){
   const t=el('table','lb'),thead=el('tr');
   ['','Player','Carry-in','Season','Total'].forEach((h,i)=>{const th=el('th',i>=2?'num':(i===0?'rank':''));th.textContent=h;thead.appendChild(th);});
   t.appendChild(thead);
-  rows.forEach(r=>{const tr=el('tr');if(r.name===meId)tr.className='me';
+  rows.forEach(r=>{const tr=el('tr');if(signedIn&&r.name===meId)tr.className='me';
     const rk=el('td','rank');rk.textContent=r.rank;tr.appendChild(rk);
     const nm=el('td');nm.textContent=r.name;
     if(anyRes&&r.delta){nm.appendChild(el('span',r.delta>0?'delta-up':'delta-dn',' '+(r.delta>0?'▲':'▼')+Math.abs(r.delta)));}
@@ -474,6 +675,8 @@ function renderLeaderboard(){
     const tot=el('td','num');tot.textContent=r.total;tot.style.fontWeight='700';tr.appendChild(tot);
     t.appendChild(tr);});
   body.appendChild(t);
+  if(anyRes)body.appendChild(el('div','champ','Arrows show places gained or lost in the latest round. Ties are split on correct calls, then prediction wins (closest pick).'));
+  if(!rock.names.length)return;
   const rb=el('div','champ');const pct=(rock.pct*100).toFixed(1)+'%';
   rb.textContent=(rock.awarded?'🪨 Rock Solid ('+pct+' correct calls): ':'🪨 Rock Solid watch, leads on correct-call % ('+pct+'): ')+rock.names.join(', ');
   body.appendChild(rb);
@@ -538,7 +741,7 @@ function renderAdmin(){
         const names=new Set([...SEED_PLAYERS.map(p=>p.name),...players.map(p=>p.name)]);
         for(const n of names){await setDoc(doc(db,'players',n),{carryIn:0,seasonCorrect:0,seasonPreds:0,seasonWins:0});}
         await setDoc(doc(db,'meta','config'),{round:'1'});
-        curRound=null;sm.textContent='Done ✓ '+SEED_FIXTURES.length+' fixtures, '+names.size+' players at zero.';sm.className='msg ok';
+        curRound={predict:null,results:null,admin:null};sm.textContent='Done ✓ '+SEED_FIXTURES.length+' fixtures, '+names.size+' players at zero.';sm.className='msg ok';
       }catch(e){sm.textContent='Failed part-way ('+(e&&e.code||'error')+'). Check the organiser PIN, then run it again (safe to repeat).';sm.className='msg bad';}
       sb.disabled=false;
     });
@@ -548,7 +751,7 @@ function renderAdmin(){
 
   if(fixtures.length){
     const rc=el('div','card');rc.appendChild(el('div','dayhdr','Enter actual results'));
-    const ar=pickRound();rc.appendChild(roundNav(ar,renderAdmin));
+    const rs=roundList(),np=openFx()[0],lp=playedFx().pop(),au=String((lp||np).round||''),ar=pickRound('admin',rs,au);rc.appendChild(roundNav('admin',ar,rs,fixtures,au,'Latest',renderAdmin));
     roundFixtures(ar).forEach(fx=>{
       const r=el('div','admin-fix');r.appendChild(el('div','teams',fx.home+' v '+fx.away));
       const res=results[fx.id]||{},sl=el('div','scoreline');
@@ -568,33 +771,41 @@ function renderAdmin(){
     body.appendChild(rc);
   }
 }
+const VIEWS={predict:renderPredict,results:renderResults,leaderboard:renderLeaderboard,admin:renderAdmin};
 function render(){
-  document.getElementById('tab-predict').classList.toggle('hide',tab!=='predict');
-  document.getElementById('tab-leaderboard').classList.toggle('hide',tab!=='leaderboard');
-  document.getElementById('tab-admin').classList.toggle('hide',tab!=='admin');
-  if(tab==='predict')renderPredict();else if(tab==='leaderboard')renderLeaderboard();else renderAdmin();
+  Object.keys(VIEWS).forEach(t=>document.getElementById('tab-'+t).classList.toggle('hide',t!==tab));
+  VIEWS[tab]();
 }
+function setTab(t){tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));render();}
 function fillNameSelect(){
-  const sel=document.getElementById('mesel');sel.innerHTML='';sel.appendChild(new Option('Pick your name…',''));
-  players.forEach(p=>sel.appendChild(new Option(p.name,p.name)));sel.value=meId||'';
+  const sel=document.getElementById('mesel'),was=sel.value;sel.innerHTML='';sel.appendChild(new Option('Pick your name…',''));
+  players.forEach(p=>sel.appendChild(new Option(p.name,p.name)));sel.value=was||meId||'';
 }
 
 // ---------- events ----------
-document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
-  document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');tab=b.dataset.tab;render();}));
-document.getElementById('mesel').addEventListener('change',e=>{meId=e.target.value;localStorage.setItem('ibc_me',meId);render();});
-document.getElementById('pin').addEventListener('input',e=>{myPin=e.target.value;localStorage.setItem('ibc_pin',myPin);});
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+document.getElementById('mesel').addEventListener('change',()=>{document.getElementById('pin').value='';whoMsg('');});
+document.getElementById('signin').addEventListener('click',signIn);
+document.getElementById('pin').addEventListener('keydown',e=>{if(e.key==='Enter')signIn();});
 document.getElementById('pin').value=myPin;
+document.getElementById('switch').addEventListener('click',()=>{signedIn=false;worm=null;myPin='';localStorage.removeItem('ibc_pin');localStorage.removeItem('ibc_ok');
+  document.getElementById('pin').value='';whoMsg('');showWho();render();});
+document.getElementById('sharebtn').addEventListener('click',async e=>{const b=e.currentTarget;
+  try{await navigator.clipboard.writeText(location.origin+location.pathname);b.textContent='Copied ✓';}catch(x){b.textContent='Copy failed';}
+  setTimeout(()=>{b.textContent='Copy link';},1600);});
+let rsz;addEventListener('resize',()=>{clearTimeout(rsz);rsz=setTimeout(()=>{if(tab==='results')renderResults();},200);});
+// move games out of Predictions when they kick off, even if the page was left open
+let lockedN=-1;setInterval(()=>{const n=fixtures.filter(isLocked).length;if(lockedN>=0&&n!==lockedN&&tab!=='admin')render();lockedN=n;},20000);
 
 // ---------- boot ----------
 function sub(){
-  onSnapshot(collection(db,'fixtures'),s=>{fixtures=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order||0)-(b.order||0));if(tab!=='leaderboard')render();else renderLeaderboard();});
+  onSnapshot(collection(db,'fixtures'),s=>{fixtures=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order||0)-(b.order||0));render();});
   onSnapshot(collection(db,'players'),s=>{players=s.docs.map(d=>({name:d.id,...d.data()}));fillNameSelect();render();});
   onSnapshot(collection(db,'results'),s=>{results={};s.docs.forEach(d=>{const v=d.data();results[d.id]={home:v.home,away:v.away};});render();});
-  onSnapshot(collection(db,'predictions'),s=>{preds={};s.docs.forEach(d=>{const v=d.data();preds[(v.fixtureId||'')+'__'+(v.player||'')]={home:v.home,away:v.away};});if(tab==='predict')renderPredict();else if(tab==='leaderboard')renderLeaderboard();});
+  onSnapshot(collection(db,'predictions'),s=>{preds={};s.docs.forEach(d=>{const v=d.data();preds[(v.fixtureId||'')+'__'+(v.player||'')]={home:v.home,away:v.away};});if(tab!=='admin')render();});
 }
 onAuthStateChanged(auth,u=>{
-  if(u){uid=u.uid;if(!ready){ready=true;fillNameSelect();sub();render();if(adminPin)bind('_admin',adminPin).then(ok=>{isAdminBound=ok;if(tab==='admin')renderAdmin();});}}
+  if(u){uid=u.uid;if(!ready){ready=true;fillNameSelect();sub();render();autoSignIn();if(adminPin)bind('_admin',adminPin).then(ok=>{isAdminBound=ok;if(tab==='admin')renderAdmin();});}}
 });
 signInAnonymously(auth).catch(e=>{
   const b=document.getElementById('statusbanner');b.classList.remove('hide');

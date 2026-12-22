@@ -98,7 +98,8 @@ Per match, for each player who made a prediction, given the actual result:
 - Wrong winner: 0 points, UNLESS they are the only one who got the winner wrong
   while every other predictor got it right → Anti Lone Ranger, −1.
 - Correct winner: base 2, then:
-  - Exact scoreline: 5 (plus Lone Ranger +2 if they were the only correct one).
+  - Exact scoreline: 10 in total (workbook row "Perfect Prediction"), in place of the bonuses
+    below, plus Lone Ranger +2 if they were the only correct one.
   - Otherwise 2, plus bonuses:
     - aggregate error e = |predHome − actHome| + |predAway − actAway|;
       e ≤ 5 → +2, else e ≤ 10 → +1
@@ -109,12 +110,13 @@ Round / season bonuses:
 - Grand Slam Weekend: all games in a round correct (round of ≥3 games) → +2
 - Rock Solid (season end): +2 to the highest correct-call percentage
   (correct winners / predictions made); a tie is broken by prediction wins
-  (a "prediction win" = a correct match that earned a closeness bonus, i.e. match
-  points > 2). `players.seasonCorrect/seasonPreds/seasonWins` feed this; they start
+  (a "prediction win" = a match where the player had the closest pick; games without
+  a result do not count towards the percentage). `players.seasonCorrect/seasonPreds/seasonWins` feed this; they start
   at 0 for the URC.
 
-The current working engine is in `index.html` (functions `scoreFixture` and
-`leaderboard`). Reuse it as-is.
+The current working engine is in `index.html` (functions `scoreDetail`,
+`grandSlam`, `season` and `leaderboard`). `season` feeds both the Table and the worm, so
+they always agree. Reuse it as-is.
 
 ## The task: convert to the URC + fully automatic fixtures and results
 
