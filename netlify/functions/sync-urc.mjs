@@ -56,6 +56,7 @@ export function toFixture(e) {
     round: String(e.intRound),
     day: `${DOW[d.getUTCDay()]} ${d.getUTCDate()} ${MON[d.getUTCMonth()]}`,
     ko,
+    koMs: d.getTime(),               // always derived from ko; the security rules lock picks on it
     home: team(e.strHomeTeam),
     away: team(e.strAwayTeam),
     venue: String(e.strVenue || '').trim(),
@@ -67,6 +68,17 @@ export function toResult(e) {
   if (!FINISHED.has(String(e.strStatus || ''))) return null;
   const home = intOrNull(e.intHomeScore), away = intOrNull(e.intAwayScore);
   return home === null || away === null ? null : { home, away };
+}
+
+// Pure: stored fixtures (Map id -> data) whose koMs is missing or does not match ko -> [{id, koMs}].
+// A fixture with an unparseable ko is left alone (no koMs means the rules refuse picks on it).
+export function koMsFixes(fixtureDocs) {
+  const out = [];
+  fixtureDocs.forEach((f, id) => {
+    const ms = Date.parse(f && f.ko);
+    if (Number.isFinite(ms) && f.koMs !== ms) out.push({ id, koMs: ms });
+  });
+  return out;
 }
 
 async function fetchRound(key, round) {
@@ -98,7 +110,7 @@ async function openDb() {
 export async function runSync({ dryRun = false } = {}) {
   const started = Date.now();
   const key = process.env.THESPORTSDB_KEY || '123';
-  const log = { dryRun, fixturesWritten: 0, resultsWritten: 0, resultsSkippedManual: 0, roundsSynced: [], roundsFailed: [], unknownTeams: [] };
+  const log = { dryRun, koMsFixed: 0, fixturesWritten: 0, resultsWritten: 0, resultsSkippedManual: 0, roundsSynced: [], roundsFailed: [], unknownTeams: [] };
 
   let db = null, fixtureDocs = new Map(), resultDocs = new Map(), cursor = 1;
   if (!dryRun || process.env.FIREBASE_SERVICE_ACCOUNT) {
@@ -110,6 +122,20 @@ export async function runSync({ dryRun = false } = {}) {
     rs.forEach((d) => resultDocs.set(d.id, d.data()));
     cursor = (sync.exists && sync.data().cursor) || 1;
   }
+
+  // Backfill koMs across the whole stored season first, so one run covers every fixture,
+  // not just the rounds fetched below.
+  const fixes = koMsFixes(fixtureDocs);
+  for (let i = 0; i < fixes.length; i += 400) {
+    const part = fixes.slice(i, i + 400);
+    if (db && !dryRun) {
+      const b = db.batch();
+      part.forEach(({ id, koMs }) => b.update(db.collection('fixtures').doc(id), { koMs }));
+      await b.commit();
+    }
+    part.forEach(({ id, koMs }) => fixtureDocs.set(id, { ...fixtureDocs.get(id), koMs }));
+  }
+  log.koMsFixed = fixes.length;
   const byExt = new Map();
   fixtureDocs.forEach((v, id) => { if (v.extId) byExt.set(String(v.extId), id); });
 
@@ -132,7 +158,7 @@ export async function runSync({ dryRun = false } = {}) {
     log.roundsSynced.push(round);
     if (!hot.includes(round)) lastColdDone = round;
 
-    const batch = db ? db.batch() : null;
+    const batch = db && !dryRun ? db.batch() : null;
     let ops = 0;
     for (const e of events) {
       const fx = toFixture(e);
@@ -142,7 +168,7 @@ export async function runSync({ dryRun = false } = {}) {
       }
       const id = byExt.get(fx.extId) || 'u' + fx.extId;
       const have = fixtureDocs.get(id);
-      const changed = !have || ['extId', 'round', 'ko', 'home', 'away', 'venue', 'day'].some((k) => have[k] !== fx[k]);
+      const changed = !have || ['extId', 'round', 'ko', 'koMs', 'home', 'away', 'venue', 'day'].some((k) => have[k] !== fx[k]);
       if (changed) {
         const doc = have ? fx : { ...fx, order: Math.floor(new Date(fx.ko).getTime() / 1000) }; // new rows only; client sorts by ko
         if (batch) batch.set(db.collection('fixtures').doc(id), doc, { merge: true });
@@ -164,7 +190,7 @@ export async function runSync({ dryRun = false } = {}) {
     await sleep(SPACING_MS);
   }
 
-  if (db && lastColdDone) await db.doc('meta/sync').set({ cursor: (lastColdDone % TOTAL_ROUNDS) + 1, ts: Date.now() }, { merge: true });
+  if (db && !dryRun && lastColdDone) await db.doc('meta/sync').set({ cursor: (lastColdDone % TOTAL_ROUNDS) + 1, ts: Date.now() }, { merge: true });
   log.ms = Date.now() - started;
   return log;
 }

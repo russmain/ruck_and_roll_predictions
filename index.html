@@ -146,7 +146,8 @@
   <div class="note">
     <strong>Scoring</strong> — Correct winner: 2. Closest scoreline in a match: +2 (shared on a tie). Within 5 of the
     actual scoreline, both teams combined: +2; within 10: +1. Perfect score: 10 in place of those. Lone Ranger (only one right): +2. Anti Lone Ranger
-    (only one wrong): −1. Grand Slam Weekend (every game in a round correct): +2. Rock Solid (season end): +2 to the
+    (only one wrong): −1. Grand Slam Weekend (every game in a round correct): +2. Anti Grand Slam (picked every game in a round, every
+    winner wrong): −2. Rock Solid (season end): +2 to the
     highest correct-call percentage, a tie going to prediction wins.
   </div>
 </div>
@@ -389,13 +390,16 @@ function scoreDetail(fx){
   });
   return out;
 }
-// Players who called every game of a complete round (3+ games) correctly.
-function grandSlam(r){
+// Players who picked every game of a complete round (3+ games) and got every winner right (right=true)
+// or every winner wrong (right=false). A missed pick rules a player out of both.
+function roundSweep(r,right){
   const fs=fixtures.filter(f=>String(f.round||'')===r);
   if(fs.length<3||!fs.every(hasRes))return [];
   const ds=fs.map(scoreDetail);
-  return players.map(p=>p.name).filter(n=>ds.every(d=>d[n]&&d[n].correct));
+  return players.map(p=>p.name).filter(n=>ds.every(d=>d[n]&&d[n].correct===right));
 }
+const grandSlam=r=>roundSweep(r,true);      // Grand Slam Weekend, +2
+const antiGrandSlam=r=>roundSweep(r,false); // Anti Grand Slam, −2
 // Walks the finished games in kickoff order. Table and worm both come from here, so they always agree.
 function season(){
   const games=fixtures.filter(hasRes).sort((a,b)=>String(a.ko).localeCompare(String(b.ko))||(a.order||0)-(b.order||0));
@@ -409,7 +413,7 @@ function season(){
     const r=String(g.round||''),d=scoreDetail(g);
     all.forEach(x=>{const q=d[x.name];if(!q)return;add(x,r,q.pts);x.made++;
       if(q.correct)x.correct++;if(q.closest){x.wins++;if(q.err<=5)x.wins5++;}});
-    if(lastOf[r]===i)grandSlam(r).forEach(n=>add(st[n],r,2));
+    if(lastOf[r]===i){grandSlam(r).forEach(n=>add(st[n],r,2));antiGrandSlam(r).forEach(n=>add(st[n],r,-2));}
     if(i===games.length-1){ // Rock Solid: best correct-call %, then prediction wins
       const pc=x=>x.made?x.correct/x.made:0,mx=Math.max(...all.map(pc));
       let c=mx>0?all.filter(x=>Math.abs(pc(x)-mx)<1e-9):[];const mw=Math.max(...c.map(x=>x.wins));c=c.filter(x=>x.wins===mw);
@@ -476,6 +480,7 @@ async function savePick(fx){
   const k=fx.id+'__'+meId,d=localDraft[k]||{};
   const say=(txt,cls)=>{saveState[k]={txt,cls};const m=document.getElementById('msg_'+fx.id);if(m){m.textContent=txt;m.className='msg '+cls;}};
   if(d.home==null||d.away==null)return say('Enter both scores.','bad');
+  if(d.home<0||d.away<0||d.home>200||d.away>200)return say('Scores must be between 0 and 200.','bad');
   if(isLocked(fx))return say('This game has kicked off.','bad');
   const btn=document.getElementById('save_'+fx.id);if(btn)btn.disabled=true;
   say('Saving…','');
@@ -603,6 +608,8 @@ function renderResults(){
   body.appendChild(roundNav('results',r,rs,played,auto,'Latest',renderResults));
   const gs=grandSlam(r);
   if(gs.length){const c=el('div','card');c.appendChild(el('div','mine','Grand Slam Weekend, every game right: '+gs.map(n=>n+' +2').join(', ')));body.appendChild(c);}
+  const ags=antiGrandSlam(r);
+  if(ags.length){const c=el('div','card');c.appendChild(el('div','mine','Anti Grand Slam, every game wrong: '+ags.map(n=>n+' −2').join(', ')));body.appendChild(c);}
   inRound(played,r).reverse().forEach(fx=>body.appendChild(gameCard(fx)));
   if(w)w.draw();
 }
@@ -734,7 +741,8 @@ function renderAdmin(){
       try{
         sm.textContent='Writing fixtures…';
         const keep=new Set(SEED_FIXTURES.map(f=>f.id));
-        for(const f of SEED_FIXTURES){const {id,...d}=f;await setDoc(doc(db,'fixtures',id),d);}
+        // koMs (kickoff, epoch ms) is always derived from ko; the security rules lock picks on it
+        for(const f of SEED_FIXTURES){const {id,...d}=f;await setDoc(doc(db,'fixtures',id),{...d,koMs:Date.parse(d.ko)});}
         sm.textContent='Removing old fixtures…';
         for(const f of fixtures){if(!keep.has(f.id)){await deleteDoc(doc(db,'fixtures',f.id));if(results[f.id])await deleteDoc(doc(db,'results',f.id));}}
         sm.textContent='Resetting players…';
