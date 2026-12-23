@@ -20,6 +20,9 @@
     padding:18px 0 14px;border-bottom:1px solid var(--line);margin-bottom:16px}
   .brand h1{font-size:19px;margin:0;letter-spacing:.2px}
   .brand .sub{color:var(--mut);font-size:12.5px}
+  .compbar{display:flex;gap:8px;margin-top:7px;flex-wrap:wrap}
+  .compbar select{background:var(--chip);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:7px 11px;font-size:13px;font-weight:650}
+  #tallysel{font-weight:750}
   .who{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}
   .who select,.who input{background:var(--chip);color:var(--ink);border:1px solid var(--line);
     border-radius:9px;padding:7px 10px;font-size:13px}
@@ -115,7 +118,13 @@
   <header class="top">
     <div class="brand">
       <h1>🏉 Ruck and Roll Predictions Compo 2027</h1>
-      <div class="sub">United Rugby Championship 2026/27</div>
+      <div class="compbar">
+        <select id="tallysel" aria-label="Competition">
+          <option value="urc">URC</option>
+          <option value="intl">Internationals</option>
+        </select>
+        <select id="compsel" class="hide" aria-label="Sub-competition"></select>
+      </div>
     </div>
     <div class="who">
       <span id="who-out" class="who">
@@ -527,19 +536,39 @@ async function savePick(fx){
 // viewFx: the fixtures the active tally shows (inside Internationals, the chosen sub-competition).
 function viewFx(){return fixtures.filter(f=>tallyOf(f)===activeTally&&inc(f)
   &&(activeTally!=='intl'||activeComp==='all'||compOf(f)===activeComp));}
-const inRound=(fs,r)=>fs.filter(f=>rkey(f)===r).sort(byKo);
+// The rounds menu is scoped to one comp, so it keys by round (rkey). In the "All internationals"
+// view it keys by comp+round (groupKey) so Six Nations R1 and Rugby Championship R1 stay distinct.
+const allView=()=>activeTally==='intl'&&activeComp==='all';
+const navKey=f=>allView()?groupKey(f):rkey(f);
+const inRound=(fs,r)=>fs.filter(f=>navKey(f)===r).sort(byKo);
 function roundFixtures(r){return inRound(viewFx(),r);}
 const openFx=()=>viewFx().filter(f=>!isLocked(f)).sort(byKo);
 const playedFx=()=>viewFx().filter(isLocked).sort(byKo);
-// numeric rounds first (ascending), then weekend groups by date
-function roundCmp(a,b){const na=/^\d/.test(a),nb=/^\d/.test(b);
-  if(na&&nb)return (parseFloat(a)||0)-(parseFloat(b)||0);if(na!==nb)return na?-1:1;return a.localeCompare(b);}
-const roundsOf=fs=>[...new Set(fs.map(rkey))].sort(roundCmp);
+// round-groups in chronological order (by each group's earliest kickoff)
+const roundsOf=fs=>{const ks=[...new Set(fs.map(navKey))];
+  const firstKo=k=>Math.min(...fs.filter(f=>navKey(f)===k).map(f=>Date.parse(f.ko)||Infinity));
+  return ks.sort((a,b)=>firstKo(a)-firstKo(b));};
 function pickRound(t,rs,auto){const c=curRound[t];return c!==null&&rs.includes(c)?c:auto;}
 function roundLabel(r,fs){
   const g=inRound(fs,r);if(!g.length)return r;
   const day=k=>new Date(k).toLocaleDateString(undefined,{day:'numeric',month:'short'}),a=day(g[0].ko),b=day(g[g.length-1].ko);
-  return (/^\d/.test(r)?'Round '+r:'Weekend')+'  ·  '+a+(a!==b?' to '+b:'');
+  const rr=r.includes('#')?r.split('#')[1]:r;           // navKey may be comp#round in the All view
+  const pre=r.includes('#')?compName(r.split('#')[0])+' · ':'';
+  return pre+(/^\d/.test(rr)?'Round '+rr:'Weekend')+'  ·  '+a+(a!==b?' to '+b:'');
+}
+// distinct Internationals sub-competitions that have included fixtures, in config order
+function intlComps(){const ord=Object.keys(COMP_NAME);
+  return [...new Set(fixtures.filter(f=>tallyOf(f)==='intl'&&inc(f)).map(compOf))]
+    .sort((a,b)=>((ord.indexOf(a)+1||99)-(ord.indexOf(b)+1||99))||a.localeCompare(b));}
+// keep the header switcher in step with the active tally / sub-competition
+function syncCompBar(){
+  const ts=document.getElementById('tallysel');if(ts)ts.value=activeTally;
+  const cs=document.getElementById('compsel');if(!cs)return;
+  cs.classList.toggle('hide',activeTally!=='intl');
+  if(activeTally!=='intl')return;
+  const comps=intlComps();if(!['all',...comps].includes(activeComp))activeComp='all';
+  cs.innerHTML='';cs.appendChild(new Option('All internationals','all'));
+  comps.forEach(c=>cs.appendChild(new Option(compName(c),c)));cs.value=activeComp;
 }
 // Round menu. fs = the games this tab is about; auto = the round it opens on.
 function roundNav(t,r,rs,fs,auto,autoLabel,onChange){
@@ -563,7 +592,7 @@ function renderPredict(){
   const open=openFx();
   if(!open.length){body.appendChild(el('div','loading','No games left to predict. See the Results and Table tabs.'));return;}
   if(!signedIn){const c=el('div','card');c.appendChild(el('div','msg','Pick your name, enter your PIN and press Sign in to make predictions. The first time you use a name, the PIN you enter becomes yours.'));body.appendChild(c);}
-  const rs=roundsOf(open),auto=rkey(open[0]),rnd=pickRound('predict',rs,auto),rfx=inRound(open,rnd);
+  const rs=roundsOf(open),auto=navKey(open[0]),rnd=pickRound('predict',rs,auto),rfx=inRound(open,rnd);
   body.appendChild(roundNav('predict',rnd,rs,open,auto,'Next up',renderPredict));
   if(signedIn){const n=rfx.filter(f=>preds[f.id+'__'+meId]).length;
     body.appendChild(el('div','prog',n===rfx.length?'All '+n+' picks are in ✓':n+' of '+rfx.length+' picks in'));}
@@ -631,7 +660,7 @@ function renderResults(){
   const played=playedFx();
   if(!played.length){body.appendChild(el('div','loading',fixtures.length?'No games played yet.':'Loading results…'));return;}
   const w=wormCard();if(w)body.appendChild(w.card);
-  const rs=roundsOf(played),auto=rkey(played[played.length-1]),r=pickRound('results',rs,auto);
+  const rs=roundsOf(played),auto=navKey(played[played.length-1]),r=pickRound('results',rs,auto);
   body.appendChild(roundNav('results',r,rs,played,auto,'Latest',renderResults));
   const shown=inRound(played,r),sample=shown[0];
   const gs=sample?grandSlam(sample):[];
@@ -791,7 +820,7 @@ function renderAdmin(){
 
   if(viewFx().length){
     const rc=el('div','card');rc.appendChild(el('div','dayhdr','Enter actual results'));
-    const rs=roundsOf(viewFx()),np=openFx()[0],lp=playedFx().pop(),au=rkey(lp||np||viewFx()[0]),ar=pickRound('admin',rs,au);rc.appendChild(roundNav('admin',ar,rs,viewFx(),au,'Latest',renderAdmin));
+    const rs=roundsOf(viewFx()),np=openFx()[0],lp=playedFx().pop(),au=navKey(lp||np||viewFx()[0]),ar=pickRound('admin',rs,au);rc.appendChild(roundNav('admin',ar,rs,viewFx(),au,'Latest',renderAdmin));
     roundFixtures(ar).forEach(fx=>{
       const r=el('div','admin-fix');r.appendChild(el('div','teams',fx.home+' v '+fx.away));
       const res=results[fx.id]||{},sl=el('div','scoreline');
@@ -813,9 +842,12 @@ function renderAdmin(){
 }
 const VIEWS={predict:renderPredict,results:renderResults,leaderboard:renderLeaderboard,admin:renderAdmin};
 function render(){
+  syncCompBar();
   Object.keys(VIEWS).forEach(t=>document.getElementById('tab-'+t).classList.toggle('hide',t!==tab));
   VIEWS[tab]();
 }
+// switching tally or sub-competition rescopes everything: reset round choice and worm highlight
+function switchScope(){curRound={predict:null,results:null,admin:null};worm=null;render();}
 function setTab(t){tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));render();}
 function fillNameSelect(){
   const sel=document.getElementById('mesel'),was=sel.value;sel.innerHTML='';sel.appendChild(new Option('Pick your name…',''));
@@ -824,6 +856,9 @@ function fillNameSelect(){
 
 // ---------- events ----------
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+document.getElementById('tallysel').addEventListener('change',e=>{
+  activeTally=e.target.value;localStorage.setItem('ibc_tally',activeTally);activeComp='all';switchScope();});
+document.getElementById('compsel').addEventListener('change',e=>{activeComp=e.target.value;switchScope();});
 document.getElementById('mesel').addEventListener('change',()=>{document.getElementById('pin').value='';whoMsg('');});
 document.getElementById('signin').addEventListener('click',signIn);
 document.getElementById('pin').addEventListener('keydown',e=>{if(e.key==='Enter')signIn();});
