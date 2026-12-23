@@ -29,9 +29,14 @@ Rugby Championship (URC).
 
 - `fixtures/{id}`: `{ order:number, day:string, ko:string (ISO UTC),
   koMs:number (kickoff in epoch ms, always derived from `ko`), home:string,
-  away:string, venue:string, round:string, extId:string }`
+  away:string, venue:string, round:string, extId:string,
+  tally:"urc"|"intl", comp:string (sub-competition slug), included:bool }`
   (`koMs` is what the security rules lock picks on, so every fixture must carry it;
-  the sync backfills it on any stored fixture where it is missing or stale)
+  the sync backfills it on any stored fixture where it is missing or stale.
+  `tally` is the standings pot; `comp` is the sub-competition (navigation only);
+  `included` gates whether players see the game and whether it scores. The client
+  treats a fixture with `tally`/`comp`/`included` missing as `urc`/`urc`/included,
+  so legacy fixtures keep working until the migration backfills them.)
 - `results/{id}`: `{ home:number, away:number }`  (id matches the fixture id)
 - `predictions/{fixtureId}__{player}`: `{ player:string, fixtureId:string,
   home:number, away:number, ts:number }`  (no secrets stored here; it is public)
@@ -59,8 +64,12 @@ The full rules also live in `firestore.rules` in the repo (source of truth; the
 organiser publishes them from the Firebase console). Prediction writes are gated by
 `validPick`: the doc id must be `fixtureId__player`, both scores must be integers in
 0–200, the caller must hold the player's name (uid matches `secrets/{player}`), and
-`request.time` must be before the fixture's `koMs` — so the kickoff lock is enforced
-server-side, not just in the UI. A fixture missing `koMs` refuses all picks.
+`request.time` must be before the fixture's `koMs`, and the fixture's `included`
+must be `true` — so the kickoff lock and the include gate are enforced server-side,
+not just in the UI. A fixture missing `koMs`, or whose `included` is not `true`
+(including legacy fixtures not yet migrated), refuses all picks. Publish the rules
+only after the migration has backfilled `included:true` on the live fixtures,
+otherwise every pick is refused.
 
 ```
 rules_version = '2';
@@ -93,6 +102,7 @@ service cloud.firestore {
         && d.home is int && d.home >= 0 && d.home <= 200
         && d.away is int && d.away >= 0 && d.away <= 200
         && request.auth.uid == get(/databases/$(database)/documents/secrets/$(d.player)).data.uid
+        && fx.included == true
         && request.time.toMillis() < fx.koMs;
     }
     match /predictions/{id} {
@@ -122,21 +132,24 @@ Per match, for each player who made a prediction, given the actual result:
     - closest: if e equals the minimum aggregate error among all correct-winner
       predictions → +2 (SHARED, every player tied on the minimum gets it)
     - Lone Ranger: if they are the only correct predictor (and ≥2 predicted) → +2
-Round / season bonuses:
-- Grand Slam Weekend: all games in a round correct (round of ≥3 games) → +2
-- Anti Grand Slam: in a completed round of ≥3 games, a player who picked EVERY game
-  and got EVERY winner wrong → −2. A missed pick in the round means it does not apply.
-  Mirrors Grand Slam: `grandSlam`/`antiGrandSlam` share `roundSweep`, and `season`
-  applies both at the same point, so the Table and worm agree.
-- Rock Solid (season end): +2 to the highest correct-call percentage
-  (correct winners / predictions made); a tie is broken by prediction wins
-  (a "prediction win" = a match where the player had the closest pick; games without
-  a result do not count towards the percentage). `players.seasonCorrect/seasonPreds/seasonWins` feed this; they start
-  at 0 for the URC.
+Round / season bonuses (the point VALUES are unchanged; they are just scoped per tally):
+- Grand Slam Weekend: all games in a round-group correct (group of ≥3 games) → +2.
+- Anti Grand Slam: in a completed group of ≥3 games, a player who picked EVERY game
+  and got EVERY winner wrong → −2. A missed pick in the group means it does not apply.
+- Both are computed per round-GROUP, keyed by comp+round (`groupKey`), so round
+  numbers never collide between sub-competitions. Knockout/loose games with no round
+  number group by the Saturday of their week. `grandSlam`/`antiGrandSlam` share
+  `roundSweepFx`, and `season` applies both at the same point, so Table and worm agree.
+- Rock Solid: +2 to the highest correct-call percentage, awarded once PER TALLY at
+  that tally's season end (all its included fixtures resulted). Percentage = correct
+  winners / predictions made across the tally's included fixtures; a tie is broken by
+  prediction wins (closest pick). Games without a result do not count.
 
-The current working engine is in `index.html` (functions `scoreDetail`,
-`roundSweep`/`grandSlam`/`antiGrandSlam`, `season` and `leaderboard`). `season` feeds both the Table and the worm, so
-they always agree. Reuse it as-is.
+Standings are per tally: `season(tally)` walks that tally's included finished games
+(Internationals sums across all its comps). `leaderboard(tally)` ranks from it, and
+the worm draws from the same `season(tally)`, so they always agree. Both the Table and
+worm show only the active tally. `scoreDetail` (per-match points) is unchanged and
+tally-agnostic. Reuse the maths as-is.
 
 ## The task: convert to the URC + fully automatic fixtures and results
 

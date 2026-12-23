@@ -192,6 +192,9 @@ let signedIn=false;          // this device holds the name (PIN accepted)
 let saveState={};            // per pick: {txt,cls}, survives re-renders
 const openGames=new Set();   // results cards with the points breakdown open
 let worm=null;               // highlighted players on the worm: 4 colour slots, null = default
+let activeTally=localStorage.getItem('ibc_tally')||'urc'; // 'urc' | 'intl'
+if(!['urc','intl'].includes(activeTally))activeTally='urc';
+let activeComp='all';        // sub-competition within Internationals; 'all' = every intl comp
 
 // seed data used by the Admin "Load URC season" button only
 // URC 2026/27 regular season: 144 fixtures, 18 rounds. extId = TheSportsDB event id (league 4446);
@@ -364,6 +367,23 @@ function isLocked(fx){
   const ko=new Date(fx.ko).getTime();return Number.isFinite(ko)&&Date.now()>=ko;
 }
 
+// ---------- competitions / tallies ----------
+// Two standings tallies the user switches between. "intl" (Internationals) sums points
+// across its sub-competitions; each fixture's comp is only a navigation sub-category.
+const TALLIES=[{slug:'urc',name:'URC'},{slug:'intl',name:'Internationals'}];
+const COMP_NAME={urc:'URC','six-nations':'Six Nations','rugby-champ':'The Rugby Championship',
+  'nations-champ':'Nations Championship','world-cup':'World Cup',test:'Tests'};
+const compName=c=>COMP_NAME[c]||c;
+const tallyOf=f=>f.tally||'urc';     // legacy fixtures (pre-migration): treat as URC
+const compOf=f=>f.comp||'urc';
+const inc=f=>f.included!==false;      // legacy / missing included: treat as included
+const byKo=(a,b)=>String(a.ko).localeCompare(String(b.ko))||(a.order||0)-(b.order||0);
+// Loose or knockout games with no round number group by the Saturday of their week.
+function weekendSat(iso){const d=new Date(iso);if(isNaN(d.getTime()))return 'tbc';
+  const dow=d.getUTCDay(),off=dow===0?-1:6-dow,s=new Date(d);s.setUTCDate(d.getUTCDate()+off);return s.toISOString().slice(0,10);}
+const rkey=f=>f.round?String(f.round):'w'+weekendSat(f.ko); // round label within a comp
+const groupKey=f=>compOf(f)+'#'+rkey(f);                     // comp+round, unique across comps
+
 // ---------- scoring engine (point values from the workbook's scoring table) ----------
 // scoreDetail returns, per player who picked, the pick, the total and the items that make it up.
 const hasRes=fx=>!!(results[fx.id]&&results[fx.id].home!=null&&results[fx.id].away!=null);
@@ -391,42 +411,45 @@ function scoreDetail(fx){
   });
   return out;
 }
-// Players who picked every game of a complete round (3+ games) and got every winner right (right=true)
-// or every winner wrong (right=false). A missed pick rules a player out of both.
-function roundSweep(r,right){
-  const fs=fixtures.filter(f=>String(f.round||'')===r);
-  if(fs.length<3||!fs.every(hasRes))return [];
-  const ds=fs.map(scoreDetail);
+// Players who picked every game of a complete round-group (3+ included games, same comp+round)
+// and got every winner right (right=true) or every winner wrong (right=false). A missed pick rules them out.
+function roundSweepFx(fs,right){
+  const g=fs.filter(inc);
+  if(g.length<3||!g.every(hasRes))return [];
+  const ds=g.map(scoreDetail);
   return players.map(p=>p.name).filter(n=>ds.every(d=>d[n]&&d[n].correct===right));
 }
-const grandSlam=r=>roundSweep(r,true);      // Grand Slam Weekend, +2
-const antiGrandSlam=r=>roundSweep(r,false); // Anti Grand Slam, −2
-// Walks the finished games in kickoff order. Table and worm both come from here, so they always agree.
-function season(){
-  const games=fixtures.filter(hasRes).sort((a,b)=>String(a.ko).localeCompare(String(b.ko))||(a.order||0)-(b.order||0));
+// The Grand Slam group a fixture belongs to: every included fixture of its tally sharing its comp+round.
+const slamGroup=fx=>fixtures.filter(f=>tallyOf(f)===tallyOf(fx)&&inc(f)&&groupKey(f)===groupKey(fx));
+const grandSlam=fx=>roundSweepFx(slamGroup(fx),true);      // Grand Slam Weekend, +2
+const antiGrandSlam=fx=>roundSweepFx(slamGroup(fx),false); // Anti Grand Slam, −2
+// Walks one tally's included finished games in kickoff order. Table and worm both come from here.
+function season(t){
+  const scope=fixtures.filter(f=>tallyOf(f)===t&&inc(f));
+  const games=scope.filter(hasRes).sort(byKo);
   const st={};players.forEach(p=>st[p.name]={name:p.name,carry:p.carryIn||0,total:p.carryIn||0,made:p.seasonPreds||0,
     correct:p.seasonCorrect||0,wins:p.seasonWins||0,wins5:0,line:[p.carryIn||0],byRound:{}});
-  const all=Object.values(st),lastOf={};games.forEach((g,i)=>lastOf[String(g.round||'')]=i);
-  const add=(x,r,v)=>{x.total+=v;x.byRound[r]=(x.byRound[r]||0)+v;};
-  const allIn=fixtures.length>0&&games.length===fixtures.length;
+  const all=Object.values(st),lastOf={};games.forEach((g,i)=>lastOf[groupKey(g)]=i);
+  const add=(x,k,v)=>{x.total+=v;x.byRound[k]=(x.byRound[k]||0)+v;};
+  const allIn=scope.length>0&&games.length===scope.length;
   let rock={awarded:allIn,names:[],pct:0};
   games.forEach((g,i)=>{
-    const r=String(g.round||''),d=scoreDetail(g);
-    all.forEach(x=>{const q=d[x.name];if(!q)return;add(x,r,q.pts);x.made++;
+    const k=groupKey(g),d=scoreDetail(g);
+    all.forEach(x=>{const q=d[x.name];if(!q)return;add(x,k,q.pts);x.made++;
       if(q.correct)x.correct++;if(q.closest){x.wins++;if(q.err<=5)x.wins5++;}});
-    if(lastOf[r]===i){grandSlam(r).forEach(n=>add(st[n],r,2));antiGrandSlam(r).forEach(n=>add(st[n],r,-2));}
-    if(i===games.length-1){ // Rock Solid: best correct-call %, then prediction wins
+    if(lastOf[k]===i){const fs=slamGroup(g);roundSweepFx(fs,true).forEach(n=>add(st[n],k,2));roundSweepFx(fs,false).forEach(n=>add(st[n],k,-2));}
+    if(i===games.length-1){ // Rock Solid: best correct-call %, then prediction wins — one per tally
       const pc=x=>x.made?x.correct/x.made:0,mx=Math.max(...all.map(pc));
       let c=mx>0?all.filter(x=>Math.abs(pc(x)-mx)<1e-9):[];const mw=Math.max(...c.map(x=>x.wins));c=c.filter(x=>x.wins===mw);
       rock={awarded:allIn,names:c.map(x=>x.name),pct:mx};
-      if(allIn)c.forEach(x=>add(x,r,2));
+      if(allIn)c.forEach(x=>add(x,k,2));
     }
     all.forEach(x=>x.line.push(x.total));
   });
-  return {games,all,rock,lastRound:games.length?String(games[games.length-1].round||''):null};
+  return {games,all,rock,lastRound:games.length?groupKey(games[games.length-1]):null};
 }
-function leaderboard(){
-  const {all,rock,lastRound}=season();
+function leaderboard(t){
+  const {all,rock,lastRound}=season(t);
   const cmp=(a,b)=>b.total-a.total||b.correct-a.correct||b.wins-a.wins||b.wins5-a.wins5||a.name.localeCompare(b.name);
   // movement = change in position caused by the latest round
   const before=all.map(x=>({n:x.name,t:x.total-(x.byRound[lastRound]||0)}));
@@ -501,19 +524,22 @@ async function savePick(fx){
 }
 
 // ---------- rounds ----------
-function roundList(){ // distinct round labels, in numeric order
-  return [...new Set(fixtures.map(f=>String(f.round||'')))].sort((a,b)=>(parseFloat(a)||0)-(parseFloat(b)||0)||a.localeCompare(b));
-}
-function roundFixtures(r){return inRound(fixtures,r);}
-const byKo=(a,b)=>String(a.ko).localeCompare(String(b.ko))||(a.order||0)-(b.order||0);
-const inRound=(fs,r)=>fs.filter(f=>String(f.round||'')===r).sort(byKo);
-const openFx=()=>fixtures.filter(f=>!isLocked(f)).sort(byKo);
-const playedFx=()=>fixtures.filter(isLocked).sort(byKo);
-const roundsOf=fs=>roundList().filter(r=>fs.some(f=>String(f.round||'')===r));
+// viewFx: the fixtures the active tally shows (inside Internationals, the chosen sub-competition).
+function viewFx(){return fixtures.filter(f=>tallyOf(f)===activeTally&&inc(f)
+  &&(activeTally!=='intl'||activeComp==='all'||compOf(f)===activeComp));}
+const inRound=(fs,r)=>fs.filter(f=>rkey(f)===r).sort(byKo);
+function roundFixtures(r){return inRound(viewFx(),r);}
+const openFx=()=>viewFx().filter(f=>!isLocked(f)).sort(byKo);
+const playedFx=()=>viewFx().filter(isLocked).sort(byKo);
+// numeric rounds first (ascending), then weekend groups by date
+function roundCmp(a,b){const na=/^\d/.test(a),nb=/^\d/.test(b);
+  if(na&&nb)return (parseFloat(a)||0)-(parseFloat(b)||0);if(na!==nb)return na?-1:1;return a.localeCompare(b);}
+const roundsOf=fs=>[...new Set(fs.map(rkey))].sort(roundCmp);
 function pickRound(t,rs,auto){const c=curRound[t];return c!==null&&rs.includes(c)?c:auto;}
 function roundLabel(r,fs){
-  const g=inRound(fs,r),day=k=>new Date(k).toLocaleDateString(undefined,{day:'numeric',month:'short'}),a=day(g[0].ko),b=day(g[g.length-1].ko);
-  return 'Round '+r+'  ·  '+a+(a!==b?' to '+b:'');
+  const g=inRound(fs,r);if(!g.length)return r;
+  const day=k=>new Date(k).toLocaleDateString(undefined,{day:'numeric',month:'short'}),a=day(g[0].ko),b=day(g[g.length-1].ko);
+  return (/^\d/.test(r)?'Round '+r:'Weekend')+'  ·  '+a+(a!==b?' to '+b:'');
 }
 // Round menu. fs = the games this tab is about; auto = the round it opens on.
 function roundNav(t,r,rs,fs,auto,autoLabel,onChange){
@@ -537,11 +563,11 @@ function renderPredict(){
   const open=openFx();
   if(!open.length){body.appendChild(el('div','loading','No games left to predict. See the Results and Table tabs.'));return;}
   if(!signedIn){const c=el('div','card');c.appendChild(el('div','msg','Pick your name, enter your PIN and press Sign in to make predictions. The first time you use a name, the PIN you enter becomes yours.'));body.appendChild(c);}
-  const rs=roundsOf(open),auto=String(open[0].round||''),rnd=pickRound('predict',rs,auto),rfx=inRound(open,rnd);
+  const rs=roundsOf(open),auto=rkey(open[0]),rnd=pickRound('predict',rs,auto),rfx=inRound(open,rnd);
   body.appendChild(roundNav('predict',rnd,rs,open,auto,'Next up',renderPredict));
   if(signedIn){const n=rfx.filter(f=>preds[f.id+'__'+meId]).length;
     body.appendChild(el('div','prog',n===rfx.length?'All '+n+' picks are in ✓':n+' of '+rfx.length+' picks in'));}
-  const gone=fixtures.filter(f=>String(f.round||'')===rnd).length-rfx.length;
+  const gone=inRound(viewFx(),rnd).length-rfx.length;
   if(gone){const g=el('div','prog',gone+' game'+(gone===1?' has':'s have')+' already kicked off in this round. ');
     const a=el('a',null,'See results');a.href='#';a.addEventListener('click',e=>{e.preventDefault();curRound.results=rnd;setTab('results');});g.appendChild(a);body.appendChild(g);}
   const tzc=el('div','champ');tzc.style.margin='0 4px 6px';
@@ -605,20 +631,22 @@ function renderResults(){
   const played=playedFx();
   if(!played.length){body.appendChild(el('div','loading',fixtures.length?'No games played yet.':'Loading results…'));return;}
   const w=wormCard();if(w)body.appendChild(w.card);
-  const rs=roundsOf(played),auto=String(played[played.length-1].round||''),r=pickRound('results',rs,auto);
+  const rs=roundsOf(played),auto=rkey(played[played.length-1]),r=pickRound('results',rs,auto);
   body.appendChild(roundNav('results',r,rs,played,auto,'Latest',renderResults));
-  const gs=grandSlam(r);
+  const shown=inRound(played,r),sample=shown[0];
+  const gs=sample?grandSlam(sample):[];
   if(gs.length){const c=el('div','card');c.appendChild(el('div','mine','Grand Slam Weekend, every game right: '+gs.map(n=>n+' +2').join(', ')));body.appendChild(c);}
-  const ags=antiGrandSlam(r);
+  const ags=sample?antiGrandSlam(sample):[];
   if(ags.length){const c=el('div','card');c.appendChild(el('div','mine','Anti Grand Slam, every game wrong: '+ags.map(n=>n+' −2').join(', ')));body.appendChild(c);}
-  inRound(played,r).reverse().forEach(fx=>body.appendChild(gameCard(fx)));
+  shown.slice().reverse().forEach(fx=>body.appendChild(gameCard(fx)));
   if(w)w.draw();
 }
 
 // ---------- worm: running total per player, game by game ----------
 const WORM=['#3987e5','#d95926','#199e70','#c98500'];
+const rtag=f=>f.round?'R'+f.round:compName(compOf(f));
 function wormCard(){
-  const S=season();
+  const S=season(activeTally);
   const first=S.games.findIndex(g=>players.some(p=>preds[g.id+'__'+p.name]));
   if(first<0)return null; // nothing predicted yet
   const games=S.games.slice(first),lines=S.all.map(x=>({name:x.name,v:x.line.slice(first),total:x.total}));
@@ -641,7 +669,7 @@ function wormCard(){
     const X=i=>L+(W-L-R)*i/n,Y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
     const svg=mk('svg',{viewBox:`0 0 ${W} ${H}`,height:H,role:'img','aria-label':'Running points total per player. Current totals: '+ranked.map(x=>x.name+' '+x.total).join(', ')},box);
     for(let v=lo;v<=hi;v+=step){mk('line',{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:'#2b3947','stroke-width':1},svg);mk('text',{x:L-6,y:Y(v)+4,'text-anchor':'end'},svg,v);}
-    let lastX=-99,prevR=null;games.forEach((g,i)=>{const r=String(g.round||'');if(r!==prevR){const x=X(i);if(x-lastX>=30){mk('text',{x,y:H-8},svg,'R'+r);lastX=x;}prevR=r;}});
+    let lastX=-99,prevR=null;games.forEach((g,i)=>{const r=groupKey(g);if(r!==prevR){const x=X(i);if(x-lastX>=30){mk('text',{x,y:H-8},svg,rtag(g));lastX=x;}prevR=r;}});
     const path=l=>l.v.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('');
     lines.filter(l=>!colour(l.name)).forEach(l=>mk('path',{d:path(l),fill:'none',stroke:'#5b6b7a','stroke-width':1.25,'stroke-linejoin':'round'},svg));
     const hot=lines.filter(l=>colour(l.name)).sort((a,b)=>b.total-a.total);
@@ -656,7 +684,7 @@ function wormCard(){
     const move=e=>{const b=svg.getBoundingClientRect(),px=(e.clientX-b.left)*W/b.width;
       const i=Math.max(1,Math.min(n,Math.round((px-L)/(W-L-R)*n))),g=games[i-1],x=X(i);
       cross.setAttribute('x1',x);cross.setAttribute('x2',x);cross.setAttribute('visibility','visible');
-      tip.innerHTML='';tip.appendChild(el('div','h','R'+g.round+': '+g.home+' '+results[g.id].home+'–'+results[g.id].away+' '+g.away));
+      tip.innerHTML='';tip.appendChild(el('div','h',(rtag(g)?rtag(g)+': ':'')+g.home+' '+results[g.id].home+'–'+results[g.id].away+' '+g.away));
       [...lines].sort((a,b)=>b.v[i]-a.v[i]||a.name.localeCompare(b.name)).forEach(l=>{const r=el('div','r'),k=el('i'),up=l.v[i]-l.v[i-1];if(colour(l.name))k.style.background=colour(l.name);
         r.append(k,document.createTextNode(l.name+(up?' ('+signed(up)+')':'')),el('b',null,l.v[i]));tip.appendChild(r);});
       tip.classList.remove('hide');tip.style.left=Math.max(0,Math.min(W-178,x>W/2?x-190:x+12))+'px';};
@@ -668,8 +696,8 @@ function wormCard(){
 function renderLeaderboard(){
   const body=document.getElementById('lb-body');body.innerHTML='';
   if(!players.length){body.appendChild(el('div','loading','No players yet.'));return;}
-  const {rows,rock}=leaderboard();
-  const anyRes=fixtures.some(fx=>results[fx.id]&&results[fx.id].home!=null);
+  const {rows,rock}=leaderboard(activeTally);
+  const anyRes=viewFx().some(hasRes);
   const t=el('table','lb'),thead=el('tr');
   ['','Player','Carry-in','Season','Total'].forEach((h,i)=>{const th=el('th',i>=2?'num':(i===0?'rank':''));th.textContent=h;thead.appendChild(th);});
   t.appendChild(thead);
@@ -744,8 +772,9 @@ function renderAdmin(){
       try{
         sm.textContent='Writing fixtures…';
         const keep=new Set(SEED_FIXTURES.map(f=>f.id));
-        // koMs (kickoff, epoch ms) is always derived from ko; the security rules lock picks on it
-        for(const f of SEED_FIXTURES){const {id,...d}=f;await setDoc(doc(db,'fixtures',id),{...d,koMs:Date.parse(d.ko)});}
+        // koMs (kickoff, epoch ms) is always derived from ko; the security rules lock picks on it.
+        // The URC seed is tally 'urc', comp 'urc', included.
+        for(const f of SEED_FIXTURES){const {id,...d}=f;await setDoc(doc(db,'fixtures',id),{...d,koMs:Date.parse(d.ko),tally:'urc',comp:'urc',included:true});}
         sm.textContent='Removing old fixtures…';
         for(const f of fixtures){if(!keep.has(f.id)){await deleteDoc(doc(db,'fixtures',f.id));if(results[f.id])await deleteDoc(doc(db,'results',f.id));}}
         sm.textContent='Resetting players…';
@@ -760,9 +789,9 @@ function renderAdmin(){
     body.appendChild(sc);
   }
 
-  if(fixtures.length){
+  if(viewFx().length){
     const rc=el('div','card');rc.appendChild(el('div','dayhdr','Enter actual results'));
-    const rs=roundList(),np=openFx()[0],lp=playedFx().pop(),au=String((lp||np).round||''),ar=pickRound('admin',rs,au);rc.appendChild(roundNav('admin',ar,rs,fixtures,au,'Latest',renderAdmin));
+    const rs=roundsOf(viewFx()),np=openFx()[0],lp=playedFx().pop(),au=rkey(lp||np||viewFx()[0]),ar=pickRound('admin',rs,au);rc.appendChild(roundNav('admin',ar,rs,viewFx(),au,'Latest',renderAdmin));
     roundFixtures(ar).forEach(fx=>{
       const r=el('div','admin-fix');r.appendChild(el('div','teams',fx.home+' v '+fx.away));
       const res=results[fx.id]||{},sl=el('div','scoreline');

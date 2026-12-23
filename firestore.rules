@@ -28,6 +28,7 @@ service cloud.firestore {
         && d.home is int && d.home >= 0 && d.home <= 200
         && d.away is int && d.away >= 0 && d.away <= 200
         && request.auth.uid == get(/databases/$(database)/documents/secrets/$(d.player)).data.uid
+        && fx.included == true
         && request.time.toMillis() < fx.koMs;
     }
     match /predictions/{id} {
