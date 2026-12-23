@@ -170,6 +170,19 @@ tally-agnostic. Reuse the maths as-is.
    everyone to zero (carryIn and the season stats all 0) for the new competition.
 6. Scoring rules stay exactly as above.
 
+## Admin (organiser-only, behind the PIN)
+
+The Admin tab is scoped by the header tally/sub-competition switcher (same `activeTally`
+/`activeComp` as the rest of the app). Its "Results & included games" card lists that
+scope from `adminFx()` — which, unlike `viewFx()`, keeps EXCLUDED fixtures visible so
+they can be turned back on. Each row has the score inputs (manual result override, wins
+over a feed result) and an include/exclude toggle that writes `included` to the fixture
+(organiser-only by the rules). Tier-1-vs-tier-1 games are flagged with a "TIER 1" label
+and sorted first, using the `TIER1` nations list — a visual hint only, never a gate, and
+nothing is auto-excluded. "Add a one-off test" writes a fixture `{tally:'intl',
+comp:'test', included:true}` with `koMs` from the entered local kickoff, for
+internationals the feed does not carry.
+
 ## Data feed: TheSportsDB (league ids and seasons confirmed Dec 2026)
 
 The scheduled function (`netlify/functions/sync-urc.mjs`) pulls from TheSportsDB

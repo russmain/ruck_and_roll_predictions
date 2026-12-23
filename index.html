@@ -63,7 +63,12 @@
   .champ{font-size:12px;color:var(--faint);margin-top:12px}
   .note{color:var(--faint);font-size:12px;margin-top:14px;padding:12px;border:1px dashed var(--line);border-radius:10px}
   .admin-fix{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--line)}
+  .admin-fix.excl{opacity:.55}
   .admin-fix .teams{flex:1;min-width:170px;font-size:14px}
+  .admin-fix .teams .t1{margin-left:7px;font-size:10.5px;font-weight:700;letter-spacing:.3px;color:var(--warn);border:1px solid var(--warn);border-radius:5px;padding:1px 5px;vertical-align:middle}
+  .inc{border-radius:999px;border:1px solid var(--line);padding:6px 11px;font-size:12.5px;font-weight:650;cursor:pointer;white-space:nowrap}
+  .inc.on{background:rgba(61,220,132,.14);color:var(--accent);border-color:var(--accent)}
+  .inc.off{background:transparent;color:var(--mut)}
   .banner{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 13px;font-size:13px;color:var(--mut);margin-bottom:14px}
   .loading{color:var(--mut);font-size:14px;padding:40px 0;text-align:center}
   .hide{display:none!important}
@@ -383,6 +388,11 @@ const TALLIES=[{slug:'urc',name:'URC'},{slug:'intl',name:'Internationals'}];
 const COMP_NAME={urc:'URC','six-nations':'Six Nations','rugby-champ':'The Rugby Championship',
   'nations-champ':'Nations Championship','world-cup':'World Cup',test:'Tests'};
 const compName=c=>COMP_NAME[c]||c;
+// Tier-1 nations — used ONLY to label tier-1-vs-tier-1 internationals in Admin, as a visual aid.
+// It is not a gate and nothing is auto-excluded. Edit this one list to change the labelling.
+const TIER1=['New Zealand','South Africa','Ireland','France','England','Scotland','Wales','Australia','Argentina','Italy','Fiji','Japan','Georgia'];
+const isTier1=n=>TIER1.includes(String(n||'').trim());
+const tier1Clash=fx=>isTier1(fx.home)&&isTier1(fx.away);
 const tallyOf=f=>f.tally||'urc';     // legacy fixtures (pre-migration): treat as URC
 const compOf=f=>f.comp||'urc';
 const inc=f=>f.included!==false;      // legacy / missing included: treat as included
@@ -535,6 +545,9 @@ async function savePick(fx){
 // ---------- rounds ----------
 // viewFx: the fixtures the active tally shows (inside Internationals, the chosen sub-competition).
 function viewFx(){return fixtures.filter(f=>tallyOf(f)===activeTally&&inc(f)
+  &&(activeTally!=='intl'||activeComp==='all'||compOf(f)===activeComp));}
+// adminFx: the same tally/comp scope but INCLUDING excluded fixtures, so Admin can toggle them back on.
+function adminFx(){return fixtures.filter(f=>tallyOf(f)===activeTally
   &&(activeTally!=='intl'||activeComp==='all'||compOf(f)===activeComp));}
 // The rounds menu is scoped to one comp, so it keys by round (rkey). In the "All internationals"
 // view it keys by comp+round (groupKey) so Six Nations R1 and Rugby Championship R1 stay distinct.
@@ -818,24 +831,64 @@ function renderAdmin(){
     body.appendChild(sc);
   }
 
-  if(viewFx().length){
-    const rc=el('div','card');rc.appendChild(el('div','dayhdr','Enter actual results'));
-    const rs=roundsOf(viewFx()),np=openFx()[0],lp=playedFx().pop(),au=navKey(lp||np||viewFx()[0]),ar=pickRound('admin',rs,au);rc.appendChild(roundNav('admin',ar,rs,viewFx(),au,'Latest',renderAdmin));
-    roundFixtures(ar).forEach(fx=>{
-      const r=el('div','admin-fix');r.appendChild(el('div','teams',fx.home+' v '+fx.away));
+  { // Add a one-off international test the feed does not carry
+    const tc=el('div','card');tc.appendChild(el('div','dayhdr','Add a one-off test'));
+    tc.appendChild(el('div','champ','For an international the data feed does not carry. Stored in the Internationals tally as comp "Tests", included. Kickoff is your local time.'));
+    const trow=el('div','who');
+    const hIn=el('input');hIn.type='text';hIn.placeholder='Home team';hIn.style.width='140px';
+    const aIn=el('input');aIn.type='text';aIn.placeholder='Away team';aIn.style.width='140px';
+    const koIn=el('input');koIn.type='datetime-local';koIn.id='test_ko';
+    const vIn=el('input');vIn.type='text';vIn.placeholder='Venue';vIn.style.width='140px';
+    const tb=el('button','primary','Add test');const tm=el('span','msg');tm.style.cssText='display:block;margin-top:6px';
+    tb.addEventListener('click',async()=>{
+      const h=(hIn.value||'').trim(),a=(aIn.value||'').trim(),v=(vIn.value||'').trim(),koLocal=koIn.value;
+      if(!h||!a){tm.textContent='Enter both teams.';tm.className='msg bad';return;}
+      if(!koLocal){tm.textContent='Pick a kickoff date and time.';tm.className='msg bad';return;}
+      const koMs=Date.parse(koLocal);
+      if(!Number.isFinite(koMs)){tm.textContent='Could not read that kickoff time.';tm.className='msg bad';return;}
+      const ko=new Date(koMs).toISOString();
+      const id='test'+koMs+'_'+(h.replace(/[^a-z0-9]/gi,'').slice(0,8)||'x');
+      tb.disabled=true;tm.textContent='Adding…';tm.className='msg';
+      try{
+        await setDoc(doc(db,'fixtures',id),{home:h,away:a,venue:v,ko,koMs,round:'',day:localDay(ko),order:Math.floor(koMs/1000),tally:'intl',comp:'test',included:true});
+        tm.textContent=h+' v '+a+' added ✓';tm.className='msg ok';hIn.value='';aIn.value='';vIn.value='';koIn.value='';
+      }catch(e){tm.textContent='Could not add. Check the organiser PIN.';tm.className='msg bad';}
+      tb.disabled=false;
+    });
+    trow.append(hIn,aIn,koIn,vIn,tb);tc.append(trow,tm);body.appendChild(tc);
+  }
+
+  if(adminFx().length){ // Results entry + include/exclude, scoped by the header switcher (excluded games shown too)
+    const rc=el('div','card');rc.appendChild(el('div','dayhdr','Results & included games'));
+    rc.appendChild(el('div','champ','Enter or override a score, and include or exclude a game. Tier-1-vs-tier-1 games are flagged and listed first; the label is only a hint — nothing is excluded automatically.'));
+    const fs=adminFx(),rs=roundsOf(fs);
+    const lp=[...fs].filter(isLocked).sort(byKo).pop(),np=[...fs].filter(f=>!isLocked(f)).sort(byKo)[0];
+    const au=navKey(lp||np||fs[0]),ar=pickRound('admin',rs,au);
+    rc.appendChild(roundNav('admin',ar,rs,fs,au,'Latest',renderAdmin));
+    inRound(fs,ar).sort((a,b)=>(tier1Clash(b)-tier1Clash(a))||byKo(a,b)).forEach(fx=>{
+      const r=el('div','admin-fix'+(inc(fx)?'':' excl'));
+      const teams=el('div','teams');teams.textContent=fx.home+' v '+fx.away;
+      if(tier1Clash(fx))teams.appendChild(el('span','t1','TIER 1'));
+      r.appendChild(teams);
       const res=results[fx.id]||{},sl=el('div','scoreline');
       const hi=el('input');hi.type='number';hi.min='0';hi.value=res.home!=null?res.home:'';
       const ai=el('input');ai.type='number';ai.min='0';ai.value=res.away!=null?res.away:'';
       sl.appendChild(hi);sl.appendChild(el('span','vs','–'));sl.appendChild(ai);r.appendChild(sl);
       const btn=el('button','ghost','Save');
       btn.addEventListener('click',async()=>{
-        if(!isAdminBound){btn.textContent='Unlock first';setTimeout(()=>btn.textContent='Save',1400);return;}
         const h=num(hi.value),a=num(ai.value);if(h==null||a==null){btn.textContent='Both scores';setTimeout(()=>btn.textContent='Save',1400);return;}
         btn.textContent='…';
         try{await setDoc(doc(db,'results',fx.id),{home:h,away:a,ts:Date.now()});btn.textContent='Saved ✓';setTimeout(()=>btn.textContent='Save',1200);}
         catch(e){btn.textContent='Error';setTimeout(()=>btn.textContent='Save',1400);}
       });
-      r.appendChild(btn);rc.appendChild(r);
+      r.appendChild(btn);
+      const on=inc(fx),tog=el('button','inc '+(on?'on':'off'),on?'Included':'Excluded');
+      tog.addEventListener('click',async()=>{
+        tog.disabled=true;
+        try{await setDoc(doc(db,'fixtures',fx.id),{included:!on},{merge:true});} // snapshot re-renders
+        catch(e){tog.disabled=false;tog.textContent='Error';setTimeout(()=>{tog.textContent=on?'Included':'Excluded';},1400);}
+      });
+      r.appendChild(tog);rc.appendChild(r);
     });
     body.appendChild(rc);
   }
