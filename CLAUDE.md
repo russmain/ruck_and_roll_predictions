@@ -158,26 +158,42 @@ tally-agnostic. Reuse the maths as-is.
    long list. Group fixtures by their `round` field.
 2. Load the full season of URC fixtures, and keep them in sync (fixtures get
    postponed/rescheduled, so a re-sync must update dates and venues).
-3. Fully automatic: a scheduled Netlify function (`netlify/functions/`, using the
-   schedule helper) runs every few hours, pulls URC fixtures and results from a
-   rugby data feed, and upserts them into Firestore via the Firebase Admin SDK.
-   Store each fixture's external match id so upserts match the right row.
+3. Fully automatic: a scheduled Netlify function (`netlify/functions/sync-urc.mjs`)
+   runs every few hours and pulls fixtures and results for all configured
+   competitions (URC plus the internationals) from TheSportsDB, upserting them into
+   Firestore via the Firebase Admin SDK. It works through (competition, round) tasks
+   inside a ~22s budget — hot tasks first, the rest rotating from a cursor in
+   meta/sync — so it stays under Netlify's 30s cap and the feed's rate limit. Store
+   each fixture's external match id so upserts match the right row.
 4. Keep the manual results entry in the Admin tab as a fallback/override.
 5. Players: keep the same eleven names and the Admin "Add player" box, but reset
    everyone to zero (carryIn and the season stats all 0) for the new competition.
 6. Scoring rules stay exactly as above.
 
-## Rugby data feed options (checked; pick one and verify URC coverage + team names)
+## Data feed: TheSportsDB (league ids and seasons confirmed Dec 2026)
 
-- ESPN public rugby API — keyless, server-side fine, unofficial (could change).
-  Scoreboard-style endpoints under site.api.espn.com for rugby; find the URC league id.
-- TheSportsDB — free API, has the URC (league id 4446) with season fixtures/results.
-- api-sports.io (API-RUGBY) — free tier 100 requests/day, needs a free key, URC covered.
-- oanor rugby-api — free tier 3,000 calls/month, needs a key, URC league id 270557.
+The scheduled function (`netlify/functions/sync-urc.mjs`) pulls from TheSportsDB
+`eventsround.php` (the only coverage endpoint the free key "123" serves; set
+`THESPORTSDB_KEY` in Netlify for a premium key). The `COMPETITIONS` array in that
+file is the single source of truth — `{slug,name,leagueId,season,tally,rounds}`:
 
-Recommendation: start with a free source, confirm it returns the full URC season
-with scores, and write a small team-name map from the feed's names to ours. Keep the
-external match id on each fixture so re-syncs update rather than duplicate.
+| slug | league | id | season | tally |
+|------|--------|----|--------|-------|
+| urc | United Rugby Championship | 4446 | 2026-2027 | urc |
+| six-nations | Six Nations | 4714 | 2027 | intl |
+| rugby-champ | The Rugby Championship | 4986 | 2026 | intl |
+| nations-champ | Nations Championship | 5852 | 2026 | intl |
+| world-cup | Rugby World Cup | 4574 | 2027 | intl |
+
+Every competition syncs with `included:true` (no curation at sync time). URC, Six
+Nations and the World Cup return fixtures for the seasons above; the Rugby
+Championship and Nations Championship are biennial/seasonal, so their feed "current
+season" is 2026 — bump the `season` in the config when the feed lists the next
+edition. The feed suffixes international nations with " Rugby" ("Ireland Rugby"),
+which `teamFor` strips for `intl`; URC club names use `TEAM_MAP`. Each fixture stores
+its `extId` (TheSportsDB event id) so re-syncs update rather than duplicate, and
+`tally`/`comp`/`included` are written only when a row is created, so a re-sync never
+disturbs the organiser's include/exclude choice or a manual result.
 
 ## Secrets / deploy notes
 
