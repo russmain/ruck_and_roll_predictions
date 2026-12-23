@@ -184,6 +184,7 @@ let meId = localStorage.getItem('ibc_me') || '';
 let myPin = localStorage.getItem('ibc_pin') || '';
 let adminPin = localStorage.getItem('ibc_adminpin') || '';
 let isAdminBound=false;
+let adminMsg=null;           // {txt,cls} for the organiser-PIN line, survives renderAdmin re-renders
 let fixtures=[], players=[], results={}, preds={}, localDraft={};
 let tab='predict';
 let curRound={predict:null,results:null,admin:null}; // selected round per tab; null = auto
@@ -695,16 +696,18 @@ function renderAdmin(){
   const row=el('div','who');
   const inp=el('input');inp.type='password';inp.placeholder='Admin PIN';inp.value=adminPin;inp.style.width='120px';
   const b=el('button','ghost','Unlock');const m=el('span','msg');
+  if(adminMsg){m.textContent=adminMsg.txt;m.className='msg '+adminMsg.cls;} // re-apply after a re-render
   b.addEventListener('click',async()=>{
     adminPin=inp.value;localStorage.setItem('ibc_adminpin',adminPin);
     m.textContent='Checking…';m.className='msg';
     const ok=await bind('_admin',adminPin);
-    isAdminBound=ok;m.textContent=ok?'Unlocked ✓':'PIN did not match.';m.className='msg '+(ok?'ok':'bad');
-    renderAdmin();
+    isAdminBound=ok;adminMsg={txt:ok?'Unlocked ✓':'PIN did not match.',cls:ok?'ok':'bad'};
+    renderAdmin(); // rebuilds the panel; adminMsg is re-applied above so the outcome stays visible
   });
   row.appendChild(inp);row.appendChild(b);row.appendChild(m);c.appendChild(row);
   c.appendChild(el('div','champ','First unlock sets the organiser PIN. Keep it to yourself; it controls results and seeding.'));
   body.appendChild(c);
+  if(!isAdminBound)return; // the admin cards appear only once the organiser PIN is accepted
 
   // Add a player
   const ap=el('div','card');ap.appendChild(el('div','dayhdr','Add a player'));
